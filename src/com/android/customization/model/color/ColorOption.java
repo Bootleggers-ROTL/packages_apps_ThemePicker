@@ -66,6 +66,16 @@ public abstract class ColorOption implements CustomizationOption<ColorOption> {
     private final boolean mIsThemeServiceEnabled;
     private final boolean mIsColorPickerUpdateEnabled;
 
+    /* Mirrors the PureColorAccentSource enums on SystemUI */
+    public enum PureColorAccentSource {
+        USER_COLOR, PURE_COLOR_BUNDLE, WALLPAPER
+    }
+
+    /* Default value of the source of the Pure Accent preset */
+    public PureColorAccentSource getPureColorAccentSource() {
+        return PureColorAccentSource.USER_COLOR;
+    }
+
     protected ColorOption(String title, Map<String, String> overlayPackages, boolean isDefault,
             int seedColor, @ThemeStyle.Type Integer style, int index,
             boolean isThemeServiceEnabled, boolean isColorPickerUpdateEnabled) {

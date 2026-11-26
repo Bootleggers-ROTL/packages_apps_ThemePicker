@@ -23,4 +23,25 @@
     <color name="color_secondary_rainbow5">#96CBFF</color>
     <color name="color_secondary_rainbow6">#CBBFFF</color>
     <color name="color_secondary_rainbow7">#F5ACFB</color>
+
+    <!-- values for the sample preset for PURE_COLOR, ember -->
+    <!-- regular bundle definition s -->
+    <string name="bundle_name_ember">ember</string>
+    <color name="color_secondary_ember">#8A101E</color>
+    <string name="color_style_ember">PURE_COLOR</string>
+    <!-- PURE_COLOR required definitions -->
+    <!-- sets the color that's going to be used as tertiary -->
+    <color name="pure_color_tertiary_color_ember">#8030AC</color>
+    <!-- Defines the color affinity, if the color is suited for LIGHT, DARK, or BOTH UI modes -->
+    <string name="pure_color_accent_affinity_ember">BOTH</string>
+    <!-- Defines the color affinity for tertiary, in case the color needs to be different in other UI modes -->
+    <string name="pure_color_tertiary_affinity_ember">INHERIT</string>
+
+    <!-- values for the preset sakura, set to be a dark-friendly accent -->
+    <string name="bundle_name_sakura">Sakura</string>
+    <color name="color_secondary_sakura">#FBD3E9</color>
+    <color name="pure_color_tertiary_seed_sakura">#BB377D</color>
+    <string name="color_style_sakura">PURE_COLOR</string>
+    <string name="pure_color_accent_affinity_sakura">DARK</string>
+    <string name="pure_color_tertiary_affinity_sakura">INHERIT</string>
 </resources>

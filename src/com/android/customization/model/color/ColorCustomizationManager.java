@@ -23,6 +23,16 @@ import static android.stats.style.StyleEnums.COLOR_SOURCE_UNSPECIFIED;
 import static com.android.customization.model.ResourceConstants.OVERLAY_CATEGORY_COLOR;
 import static com.android.customization.model.ResourceConstants.OVERLAY_CATEGORY_SYSTEM_PALETTE;
 import static com.android.customization.model.color.ColorProviderUtil.COLOR_SOURCE_PRESET;
+import static com.android.customization.model.ResourceConstants.PURE_COLOR_ACCENT_SOURCE_SETTING_KEY;
+import static com.android.customization.model.ResourceConstants.PURE_COLOR_ACCENT_COLOR_KEY;
+import static com.android.customization.model.ResourceConstants.PURE_COLOR_ACCENT_AFFINITY_KEY;
+import static com.android.customization.model.ResourceConstants.PURE_COLOR_TERTIARY_COLOR_KEY;
+import static com.android.customization.model.ResourceConstants.PURE_COLOR_TERTIARY_AFFINITY_KEY;
+import static com.android.customization.model.ResourceConstants.PURE_COLOR_TONAL_GAIN_KEY;
+import static com.android.customization.model.ResourceConstants.PURE_COLOR_TONAL_DROP_KEY;
+import static com.android.customization.model.ResourceConstants.PURE_COLOR_TONAL_LIFT_KEY;
+import static com.android.customization.model.ResourceConstants.PURE_COLOR_TONAL_HUE_SHIFT_KEY;
+import static com.android.customization.model.ResourceConstants.OVERLAY_CATEGORY_SHISHUFIED_COLORS;
 import static com.android.customization.model.color.ColorProviderUtil.OVERLAY_COLOR_BOTH;
 import static com.android.customization.model.color.ColorProviderUtil.OVERLAY_COLOR_INDEX;
 import static com.android.customization.model.color.ColorProviderUtil.OVERLAY_COLOR_SOURCE;
@@ -74,6 +84,17 @@ public class ColorCustomizationManager implements CustomizationManager<ColorOpti
         COLOR_OVERLAY_SETTINGS.add(OVERLAY_CATEGORY_COLOR);
         COLOR_OVERLAY_SETTINGS.add(OVERLAY_COLOR_SOURCE);
         COLOR_OVERLAY_SETTINGS.add(OVERLAY_THEME_STYLE);
+
+        COLOR_OVERLAY_SETTINGS.add(OVERLAY_CATEGORY_SHISHUFIED_COLORS);
+        COLOR_OVERLAY_SETTINGS.add(PURE_COLOR_ACCENT_SOURCE_SETTING_KEY);
+        COLOR_OVERLAY_SETTINGS.add(PURE_COLOR_ACCENT_COLOR_KEY);
+        COLOR_OVERLAY_SETTINGS.add(PURE_COLOR_ACCENT_AFFINITY_KEY);
+        COLOR_OVERLAY_SETTINGS.add(PURE_COLOR_TERTIARY_COLOR_KEY);
+        COLOR_OVERLAY_SETTINGS.add(PURE_COLOR_TERTIARY_AFFINITY_KEY);
+        COLOR_OVERLAY_SETTINGS.add(PURE_COLOR_TONAL_GAIN_KEY);
+        COLOR_OVERLAY_SETTINGS.add(PURE_COLOR_TONAL_DROP_KEY);
+        COLOR_OVERLAY_SETTINGS.add(PURE_COLOR_TONAL_LIFT_KEY);
+        COLOR_OVERLAY_SETTINGS.add(PURE_COLOR_TONAL_HUE_SHIFT_KEY);
     }
 
     private static ColorCustomizationManager sColorCustomizationManager;

@@ -67,6 +67,21 @@ public interface ResourceConstants {
     String OVERLAY_CATEGORY_ICON_SYSUI = "android.theme.customization.icon_pack.systemui";
     String OVERLAY_CATEGORY_ICON_LAUNCHER = "android.theme.customization.icon_pack.launcher";
     String OVERLAY_CATEGORY_ICON_THEMEPICKER = "android.theme.customization.icon_pack.themepicker";
+    String OVERLAY_CATEGORY_SHISHUFIED_COLORS =
+            "android.theme.customization.shishufied_colors";
+    String PURE_COLOR_ACCENT_SOURCE_SETTING_KEY =
+            "android.theme.customization.pure_color_accent_source";
+    String PURE_COLOR_ACCENT_COLOR_KEY = "android.theme.customization.pure_color_accent_color";
+    String PURE_COLOR_ACCENT_AFFINITY_KEY =
+            "android.theme.customization.pure_color_accent_affinity";
+    String PURE_COLOR_TERTIARY_COLOR_KEY = "android.theme.customization.pure_color_tertiary_color";
+    String PURE_COLOR_TERTIARY_AFFINITY_KEY =
+            "android.theme.customization.pure_color_tertiary_affinity";
+    String PURE_COLOR_TONAL_GAIN_KEY = "android.theme.customization.pure_color_tonal_gain";
+    String PURE_COLOR_TONAL_DROP_KEY = "android.theme.customization.pure_color_tonal_drop";
+    String PURE_COLOR_TONAL_LIFT_KEY = "android.theme.customization.pure_color_tonal_lift";
+    String PURE_COLOR_TONAL_HUE_SHIFT_KEY =
+            "android.theme.customization.pure_color_tonal_hue_shift";
 
     /**
      * Global Android theme category (default theme prebundled with the OS)

@@ -743,5 +743,4 @@
     Example: "disabled 3, range from 1 to 7". [CHAR LIMIT=none]
     -->
     <string name="disabled_slider_state_description_template">disabled, %1$d, range from %2$d to %3$d</string>
-
 </resources>
