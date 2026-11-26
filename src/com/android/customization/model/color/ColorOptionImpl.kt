@@ -40,6 +40,9 @@ open class ColorOptionImpl(
     index: Int = -1,
     private val previewInfo: PreviewInfo = PreviewInfo(intArrayOf(), intArrayOf()),
     val type: ColorType = ColorType.WALLPAPER_COLOR,
+    private val pureColorAccentSource: ColorOption.PureColorAccentSource =
+                ColorOption.PureColorAccentSource.USER_COLOR,
+    val pureColorPreset: ColorProviderUtil.PureColorPreset? = null,
 ) :
     ColorOption(
         title,
@@ -90,6 +93,8 @@ open class ColorOptionImpl(
     }
 
     override fun getStyleForLogging(): Int = ThemeStyle.toString(style).hashCode()
+
+    override fun getPureColorAccentSource(): ColorOption.PureColorAccentSource = pureColorAccentSource
 
     companion object {
         /**
@@ -156,6 +161,8 @@ open class ColorOptionImpl(
         var type = ColorType.WALLPAPER_COLOR
         var isThemeServiceEnabled = false
         var isColorPickerUpdateEnabled = false
+        var pureColorAccentSource = ColorOption.PureColorAccentSource.USER_COLOR
+        var pureColorPreset: ColorProviderUtil.PureColorPreset? = null
 
         fun build(): ColorOptionImpl {
             return ColorOptionImpl(
@@ -169,6 +176,8 @@ open class ColorOptionImpl(
                 isDefault = isDefault,
                 index = index,
                 previewInfo = createPreviewInfo(),
+                pureColorAccentSource = pureColorAccentSource,
+                pureColorPreset = pureColorPreset,
                 type = type,
             )
         }

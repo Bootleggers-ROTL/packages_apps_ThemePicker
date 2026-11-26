@@ -23,13 +23,25 @@ import androidx.annotation.ColorInt
 import androidx.annotation.StringDef
 import androidx.core.graphics.ColorUtils.setAlphaComponent
 import com.android.customization.model.ResourceConstants.OVERLAY_CATEGORY_COLOR
+import com.android.customization.model.ResourceConstants.PURE_COLOR_ACCENT_SOURCE_SETTING_KEY
+import com.android.customization.model.ResourceConstants.PURE_COLOR_PRESET_ACCENT_KEY
+import com.android.customization.model.ResourceConstants.PURE_COLOR_PRESET_PURE_KEY
+import com.android.customization.model.ResourceConstants.PURE_COLOR_PRESET_TERTIARY_KEY
+import com.android.customization.model.ResourceConstants.PURE_COLOR_PRESET_TERTIARY_PURE_KEY
+import com.android.customization.model.ResourceConstants.PURE_COLOR_PURE_KEY
+import com.android.customization.model.ResourceConstants.PURE_COLOR_TERTIARY_COLOR_KEY
+import com.android.customization.model.ResourceConstants.PURE_COLOR_PRESET_TONAL_GAIN_KEY
+import com.android.customization.model.ResourceConstants.PURE_COLOR_PRESET_TONAL_DROP_KEY
+import com.android.customization.model.ResourceConstants.PURE_COLOR_PRESET_TONAL_LIFT_KEY
+import com.android.customization.model.ResourceConstants.PURE_COLOR_PRESET_TONAL_HUE_SHIFT_KEY
+import com.android.customization.model.ResourceConstants.SHISHUFIED_COLORS_USER_COLOR_KEY
+import com.android.customization.model.ResourceConstants.OVERLAY_CATEGORY_SHISHUFIED_COLORS
 import com.android.customization.model.ResourceConstants.OVERLAY_CATEGORY_SYSTEM_PALETTE
 import com.android.customization.model.color.ColorUtils.toColorString
 import com.android.customization.picker.color.shared.model.ColorType
 import com.android.systemui.monet.ColorScheme
 import com.android.themepicker.R
 import com.google.android.material.color.utilities.Hct
-
 object ColorProviderUtil {
     private const val ALPHA_MASK = 0xFF
 
@@ -57,6 +69,19 @@ object ColorProviderUtil {
 
     @StringDef(COLOR_SOURCE_PRESET, COLOR_SOURCE_HOME, COLOR_SOURCE_LOCK)
     annotation class ColorSource
+
+    data class PureColorPreset(
+        val pureColorAccent: String?,
+        val pureColorPurity: String?,
+        val pureColorTertiary: String?,
+        val pureColorTertiaryPurity: String?,
+        val pureColorAccentSource: ColorOption.PureColorAccentSource,
+        val pureColorTonalGain: String?,
+        val pureColorTonalDrop: String?,
+        val pureColorTonalLift: String?,
+        val pureColorTonalHueShift: String?,
+    )
+
 
     /**
      * Builds a [ColorOptionImpl] for a wallpaper-based color with a specified color and style. Only
@@ -108,6 +133,14 @@ object ColorProviderUtil {
         if (!isDefault || isThemeServiceEnabled) {
             builder.addOverlayPackage(OVERLAY_CATEGORY_SYSTEM_PALETTE, toColorString(colorInt))
         }
+        builder.addOverlayPackage(SHISHUFIED_COLORS_USER_COLOR_KEY, toColorString(colorInt))
+        builder.addOverlayPackage(PURE_COLOR_ACCENT_SOURCE_SETTING_KEY, "USER_COLOR")
+        val pureColorNight = (context.resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        builder.addOverlayPackage(PURE_COLOR_PURE_KEY, if (pureColorNight) "DARK" else "LIGHT")
+        builder.addOverlayPackage(OVERLAY_CATEGORY_SHISHUFIED_COLORS,
+                "com.android.systemui:shishufied_colors")
         builder.title =
             when (style) {
                 ThemeStyle.TONAL_SPOT ->
@@ -118,6 +151,8 @@ object ColorProviderUtil {
                     context.getString(R.string.content_description_vibrant_color_option)
                 ThemeStyle.EXPRESSIVE ->
                     context.getString(R.string.content_description_expressive_color_option)
+                ThemeStyle.PURE_COLOR ->
+                    context.getString(R.string.content_description_pure_color_option)
                 else -> context.getString(R.string.content_description_dynamic_color_option)
             }
         builder.index = index
@@ -137,12 +172,15 @@ object ColorProviderUtil {
         @ThemeStyle.Type style: Int? = null,
         type: ColorType = ColorType.PRESET_COLOR,
         isColorPickerUpdateEnabled: Boolean,
+        pureColorPreset: PureColorPreset? = null,
     ): ColorOptionImpl {
         val builder = ColorOptionImpl.Builder()
         builder.title = title
         builder.index = index
         builder.source = COLOR_SOURCE_PRESET
         builder.type = type
+        builder.pureColorPreset = pureColorPreset
+        pureColorPreset?.let { builder.pureColorAccentSource = it.pureColorAccentSource }
         var darkColorScheme = ColorScheme(color, /* darkTheme= */ true)
         var lightColorScheme = ColorScheme(color, /* darkTheme= */ false)
         val lightColor = lightColorScheme.accentColor
@@ -152,6 +190,30 @@ object ColorProviderUtil {
         builder.seedColor = color
         builder.addOverlayPackage(OVERLAY_CATEGORY_COLOR, toColorString(color))
         builder.addOverlayPackage(OVERLAY_CATEGORY_SYSTEM_PALETTE, toColorString(color))
+        if (pureColorPreset != null) {
+            builder.addOverlayPackage(SHISHUFIED_COLORS_USER_COLOR_KEY, pureColorPreset.pureColorAccent)
+            builder.addOverlayPackage(PURE_COLOR_ACCENT_SOURCE_SETTING_KEY,
+                    pureColorPreset.pureColorAccentSource.name)
+            builder.addOverlayPackage(PURE_COLOR_PURE_KEY, pureColorPreset.pureColorPurity)
+            builder.addOverlayPackage(PURE_COLOR_PRESET_ACCENT_KEY, pureColorPreset.pureColorAccent)
+            builder.addOverlayPackage(PURE_COLOR_PRESET_PURE_KEY, pureColorPreset.pureColorPurity)
+            builder.addOverlayPackage(PURE_COLOR_PRESET_TERTIARY_KEY,
+                    pureColorPreset.pureColorTertiary)
+            builder.addOverlayPackage(PURE_COLOR_PRESET_TERTIARY_PURE_KEY,
+                    pureColorPreset.pureColorTertiaryPurity)
+            builder.addOverlayPackage(PURE_COLOR_TERTIARY_COLOR_KEY,
+                    pureColorPreset.pureColorTertiary)
+            builder.addOverlayPackage(PURE_COLOR_PRESET_TONAL_GAIN_KEY,
+                    pureColorPreset.pureColorTonalGain)
+            builder.addOverlayPackage(PURE_COLOR_PRESET_TONAL_DROP_KEY,
+                    pureColorPreset.pureColorTonalDrop)
+            builder.addOverlayPackage(PURE_COLOR_PRESET_TONAL_LIFT_KEY,
+                    pureColorPreset.pureColorTonalLift)
+            builder.addOverlayPackage(PURE_COLOR_PRESET_TONAL_HUE_SHIFT_KEY,
+                    pureColorPreset.pureColorTonalHueShift)
+            builder.addOverlayPackage(OVERLAY_CATEGORY_SHISHUFIED_COLORS,
+                    "com.android.systemui:shishufied_colors")
+        }
         if (style != null) {
             builder.style = style
 
@@ -318,6 +380,7 @@ object ColorProviderUtil {
                 ThemeStyle.TONAL_SPOT,
                 ThemeStyle.VIBRANT,
                 ThemeStyle.EXPRESSIVE,
+                ThemeStyle.PURE_COLOR,
             )
         } else {
             listOf(
@@ -325,6 +388,7 @@ object ColorProviderUtil {
                 ThemeStyle.SPRITZ,
                 ThemeStyle.VIBRANT,
                 ThemeStyle.EXPRESSIVE,
+                ThemeStyle.PURE_COLOR,
             )
         }
     }

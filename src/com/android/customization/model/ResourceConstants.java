@@ -67,6 +67,23 @@ public interface ResourceConstants {
     String OVERLAY_CATEGORY_ICON_SYSUI = "android.theme.customization.icon_pack.systemui";
     String OVERLAY_CATEGORY_ICON_LAUNCHER = "android.theme.customization.icon_pack.launcher";
     String OVERLAY_CATEGORY_ICON_THEMEPICKER = "android.theme.customization.icon_pack.themepicker";
+    String OVERLAY_CATEGORY_SHISHUFIED_COLORS =
+            "android.theme.customization.shishufied_colors";
+    String SHISHUFIED_COLORS_USER_COLOR_KEY = "android.theme.customization.shishufied_user_color";
+    String PURE_COLOR_ACCENT_SOURCE_SETTING_KEY =
+            "android.theme.customization.pure_color_accent_source";
+    String PURE_COLOR_PURE_KEY = "android.theme.customization.pure_color_pure";
+    String PURE_COLOR_PRESET_ACCENT_KEY = "android.theme.customization.pure_color_preset_accent";
+    String PURE_COLOR_PRESET_PURE_KEY = "android.theme.customization.pure_color_preset_pure";
+    String PURE_COLOR_PRESET_TERTIARY_KEY = "android.theme.customization.pure_color_preset_tertiary";
+    String PURE_COLOR_PRESET_TERTIARY_PURE_KEY =
+            "android.theme.customization.pure_color_preset_tertiary_pure";
+    String PURE_COLOR_TERTIARY_COLOR_KEY = "android.theme.customization.pure_color_tertiary_color";
+    String PURE_COLOR_PRESET_TONAL_GAIN_KEY = "android.theme.customization.pure_color_preset_tonal_gain";
+    String PURE_COLOR_PRESET_TONAL_DROP_KEY = "android.theme.customization.pure_color_preset_tonal_drop";
+    String PURE_COLOR_PRESET_TONAL_LIFT_KEY = "android.theme.customization.pure_color_preset_tonal_lift";
+    String PURE_COLOR_PRESET_TONAL_HUE_SHIFT_KEY =
+            "android.theme.customization.pure_color_preset_tonal_hue_shift";
 
     /**
      * Global Android theme category (default theme prebundled with the OS)

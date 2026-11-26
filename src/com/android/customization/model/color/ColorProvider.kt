@@ -18,6 +18,7 @@ package com.android.customization.model.color
 import android.app.WallpaperColors
 import android.content.Context
 import android.content.res.Resources
+import android.content.res.Resources.NotFoundException
 import android.content.theming.ThemeStyle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -29,6 +30,8 @@ import com.android.customization.model.ResourceConstants.COLOR_BUNDLE_STYLE_PREF
 import com.android.customization.model.ResourcesApkProvider
 import com.android.customization.model.color.ColorProviderUtil.COLOR_SOURCE_HOME
 import com.android.customization.model.color.ColorProviderUtil.COLOR_SOURCE_PRESET
+import com.android.customization.model.color.ColorProviderUtil.PureColorPreset
+import com.android.customization.model.color.ColorUtils.toColorString
 import com.android.customization.picker.color.shared.model.ColorType
 import com.android.systemui.monet.ColorScheme
 import com.android.wallpaper.config.BaseFlags
@@ -44,6 +47,19 @@ import kotlinx.coroutines.withContext
  * (b/311212666): Make [ColorProvider] and [ColorCustomizationManager] injectable
  */
 open class ColorProvider(private val context: Context, stubPackageName: String) {
+
+    private fun getItemStringOrNull(prefix: String, bundleName: String): String? = try {
+        resourcesApkProvider.getItemStringFromStub(prefix, bundleName)
+    } catch (e: NotFoundException) {
+        null
+    }
+
+    private fun getItemColorOrNull(prefix: String, bundleName: String): Int? = try {
+        resourcesApkProvider.getItemColorFromStub(prefix, bundleName)
+    } catch (e: NotFoundException) {
+        null
+    }
+
 
     internal open val resourcesApkProvider = ResourcesApkProvider(context, stubPackageName)
 
@@ -242,6 +258,22 @@ open class ColorProvider(private val context: Context, stubPackageName: String) 
                     } catch (e: IllegalArgumentException) {
                         ThemeStyle.TONAL_SPOT
                     }
+                val pureColorPreset = if (style == ThemeStyle.PURE_COLOR) {
+                    PureColorPreset(
+                        pureColorAccent = toColorString(color),
+                        pureColorPurity = getItemStringOrNull("pure_color_pure_", bundleName),
+                        pureColorTertiary = getItemColorOrNull(
+                                "pure_color_tertiary_seed_", bundleName)?.let { toColorString(it) },
+                        pureColorTertiaryPurity =
+                                getItemStringOrNull("pure_color_tertiary_pure_", bundleName),
+                        pureColorAccentSource = ColorOption.PureColorAccentSource.PURE_COLOR_BUNDLE,
+                        pureColorTonalGain = getItemStringOrNull("pure_color_tonal_gain_", bundleName),
+                        pureColorTonalDrop = getItemStringOrNull("pure_color_tonal_drop_", bundleName),
+                        pureColorTonalLift = getItemStringOrNull("pure_color_tonal_lift_", bundleName),
+                        pureColorTonalHueShift =
+                                getItemStringOrNull("pure_color_tonal_hue_shift_", bundleName),
+                    )
+                } else null
 
                 if (style == ThemeStyle.MONOCHROMATIC) {
                     hasMonochrome = true
@@ -262,6 +294,7 @@ open class ColorProvider(private val context: Context, stubPackageName: String) 
                             // Color option index value starts from 1.
                             index = i + 1,
                             style = style,
+                            pureColorPreset = pureColorPreset,
                             isColorPickerUpdateEnabled = isColorPickerUpdateEnabled,
                         )
                     }
