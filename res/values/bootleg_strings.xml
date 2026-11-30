@@ -19,4 +19,7 @@
     <!-- Description for our color method -->
     <string translatable="false" name="content_description_pure_color_option">PURE_COLOR</string>
 
+    <!-- Presentable name for the color variant -->
+    <string name="color_variant_option_label_pure_color">Pure color</string>
+
 </resources>
