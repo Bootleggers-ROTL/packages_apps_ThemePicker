@@ -135,10 +135,7 @@ object ColorProviderUtil {
         }
         builder.addOverlayPackage(SHISHUFIED_COLORS_USER_COLOR_KEY, toColorString(colorInt))
         builder.addOverlayPackage(PURE_COLOR_ACCENT_SOURCE_SETTING_KEY, "USER_COLOR")
-        val pureColorNight = (context.resources.configuration.uiMode and
-                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                android.content.res.Configuration.UI_MODE_NIGHT_YES
-        builder.addOverlayPackage(PURE_COLOR_PURE_KEY, if (pureColorNight) "DARK" else "LIGHT")
+        builder.addOverlayPackage(PURE_COLOR_PURE_KEY, "DARK")
         builder.addOverlayPackage(OVERLAY_CATEGORY_SHISHUFIED_COLORS,
                 "com.android.systemui:shishufied_colors")
         builder.title =
@@ -190,6 +187,13 @@ object ColorProviderUtil {
         builder.seedColor = color
         builder.addOverlayPackage(OVERLAY_CATEGORY_COLOR, toColorString(color))
         builder.addOverlayPackage(OVERLAY_CATEGORY_SYSTEM_PALETTE, toColorString(color))
+        if (pureColorPreset == null && style == ThemeStyle.PURE_COLOR) {
+            builder.addOverlayPackage(SHISHUFIED_COLORS_USER_COLOR_KEY, toColorString(color))
+            builder.addOverlayPackage(PURE_COLOR_ACCENT_SOURCE_SETTING_KEY, "USER_COLOR")
+            builder.addOverlayPackage(PURE_COLOR_PURE_KEY, "DARK")
+            builder.addOverlayPackage(OVERLAY_CATEGORY_SHISHUFIED_COLORS,
+                    "com.android.systemui:shishufied_colors")
+        }
         if (pureColorPreset != null) {
             builder.addOverlayPackage(SHISHUFIED_COLORS_USER_COLOR_KEY, pureColorPreset.pureColorAccent)
             builder.addOverlayPackage(PURE_COLOR_ACCENT_SOURCE_SETTING_KEY,

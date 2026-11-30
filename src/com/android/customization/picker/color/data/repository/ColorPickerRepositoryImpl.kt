@@ -336,7 +336,7 @@ constructor(
         }
 
     override suspend fun apply(colorOption: ColorOption): Boolean {
-        if (shouldUseThemeService) {
+        if (shouldUseThemeService && colorOption.style != ThemeStyle.PURE_COLOR) {
             val settings =
                 ThemeSettings.Builder()
                     .setSeedColors(Color.valueOf(colorOption.seedColor))
@@ -372,7 +372,28 @@ constructor(
     /** Selects a color option and style and returns whether the operation was successful */
     override suspend fun apply(colorOption: ColorOption, @ThemeStyle.Type style: Int): Boolean {
         val colorOptionForApply =
-            if (style == colorOption.style) {
+            if (style == ThemeStyle.PURE_COLOR) {
+                if (colorOption.source == ColorProviderUtil.COLOR_SOURCE_PRESET) {
+                    ColorProviderUtil.buildPreset(
+                        title = colorOption.title.orEmpty(),
+                        color = colorOption.seedColor,
+                        index = colorOption.index,
+                        style = style,
+                        pureColorPreset = (colorOption as? ColorOptionImpl)?.pureColorPreset,
+                        isColorPickerUpdateEnabled = baseFlags.isColorPickerUpdateEnabled(),
+                    )
+                } else {
+                    ColorProviderUtil.buildBundle(
+                        context = appContext,
+                        colorInt = colorOption.seedColor,
+                        index = colorOption.index,
+                        style = style,
+                        isDefault = colorOption.isDefault,
+                        isColorPickerUpdateEnabled = baseFlags.isColorPickerUpdateEnabled(),
+                        isThemeServiceEnabled = false,
+                    )
+                }
+            } else if (style == colorOption.style) {
                 colorOption
             } else if (shouldUseThemeService) {
                 ColorOptionImpl.buildSimplifiedSeedOption(

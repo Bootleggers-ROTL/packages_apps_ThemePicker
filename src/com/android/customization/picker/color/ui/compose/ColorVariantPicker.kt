@@ -225,6 +225,8 @@ fun ColorVariantPicker(
                                     stringResource(R.string.color_variant_option_label_bright)
                                 ThemeStyle.EXPRESSIVE ->
                                     stringResource(R.string.color_variant_option_label_bold)
+                                ThemeStyle.PURE_COLOR ->
+                                    stringResource(R.string.color_variant_option_label_pure_color)
                                 else -> option.toString()
                             },
                         style =
