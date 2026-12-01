@@ -31,6 +31,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import com.android.systemui.monet.SchemePureColor
 import com.android.wallpaper.picker.customization.ui.viewmodel.ColorUpdateViewModel
 import com.google.ux.material.libmonet.dynamiccolor.DynamicScheme
 import com.google.ux.material.libmonet.dynamiccolor.MaterialDynamicColors
@@ -72,11 +73,19 @@ val defaultCustomColorScheme =
 val LocalAnimatedColorScheme = compositionLocalOf { defaultCustomColorScheme }
 
 @Composable
-fun ColorPreviewTheme(scheme: DynamicScheme?, content: @Composable () -> Unit) {
-    if (scheme == null) {
+fun ColorPreviewTheme(
+    schemes: PreviewSchemes?,
+    surfaceAlpha: Float = 1f,
+    content: @Composable () -> Unit,
+) {
+    if (schemes == null) {
         return content()
     }
-    val colorScheme = remember(scheme) { getColorScheme(scheme) }
+    val colorScheme = remember(schemes, surfaceAlpha) {
+        getColorScheme(schemes.accent)
+            .withUIStyleSurfaces(schemes.uiStyleSurfaces ?: schemes.accent)
+            .withSurfaceAlpha(surfaceAlpha)
+    }
     val colorTransitionData = updateTransitionData(colorScheme)
 
     // Done at the root so that the whole content tree will receive the LocalAnimatedColorScheme.
@@ -86,6 +95,59 @@ fun ColorPreviewTheme(scheme: DynamicScheme?, content: @Composable () -> Unit) {
             content = content,
         )
     }
+}
+
+/**
+ * Reproduces the surfaces that [SchemeBoals.surfaceToneFor] resolves for ESTAILO. Compose reads
+ * [MaterialDynamicColors], which only sees the neutral palette used for typography, so the colored
+ * ESTAILO ramp has to be copied in by hand. Only surfaces are touched: text roles and accents stay
+ * as BOALS generated them.
+ */
+private fun ColorScheme.withUIStyleSurfaces(scheme: DynamicScheme): ColorScheme {
+    val pureColor = scheme as? SchemePureColor ?: return this
+    if (!pureColor.hasUIStyleSurfaces()) {
+        return this
+    }
+    fun role(name: String): Color {
+        val tone = pureColor.surfaceToneFor(name)
+        return Color(pureColor.surfacePaletteFor(name).tone(kotlin.math.round(tone).toInt()))
+    }
+    val surface = role("surface")
+    return copy(
+        background = surface,
+        surface = surface,
+        surfaceVariant = role("surface_variant"),
+        surfaceBright = role("surface_bright"),
+        surfaceDim = role("surface_dim"),
+        surfaceContainerLowest = role("surface_container_lowest"),
+        surfaceContainerLow = role("surface_container_low"),
+        surfaceContainer = role("surface_container"),
+        surfaceContainerHigh = role("surface_container_high"),
+        surfaceContainerHighest = role("surface_container_highest"),
+    )
+}
+
+/**
+ * ESTAILO only makes surfaces translucent. Text and accent colors (onSurface, primary, ...) are
+ * left untouched so a UI style never tints text.
+ */
+private fun ColorScheme.withSurfaceAlpha(alpha: Float): ColorScheme {
+    if (alpha >= 1f) {
+        return this
+    }
+    val clampedAlpha = alpha.coerceIn(0f, 1f)
+    return copy(
+        background = background.copy(alpha = clampedAlpha),
+        surface = surface.copy(alpha = clampedAlpha),
+        surfaceVariant = surfaceVariant.copy(alpha = clampedAlpha),
+        surfaceBright = surfaceBright.copy(alpha = clampedAlpha),
+        surfaceDim = surfaceDim.copy(alpha = clampedAlpha),
+        surfaceContainer = surfaceContainer.copy(alpha = clampedAlpha),
+        surfaceContainerHigh = surfaceContainerHigh.copy(alpha = clampedAlpha),
+        surfaceContainerHighest = surfaceContainerHighest.copy(alpha = clampedAlpha),
+        surfaceContainerLow = surfaceContainerLow.copy(alpha = clampedAlpha),
+        surfaceContainerLowest = surfaceContainerLowest.copy(alpha = clampedAlpha),
+    )
 }
 
 @Composable

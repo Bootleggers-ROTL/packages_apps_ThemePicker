@@ -24,6 +24,7 @@ import com.android.customization.model.color.ColorProviderUtil.hueToColorOption
 import com.android.customization.module.logging.ThemesUserEventLogger
 import com.android.customization.picker.color.domain.interactor.ColorPickerInteractor
 import com.android.customization.picker.color.shared.model.ColorType
+import com.android.customization.picker.color.shared.model.UIStyleOption
 import com.android.themepicker.R
 import com.android.wallpaper.config.BaseFlags
 import com.android.wallpaper.picker.common.icon.ui.viewmodel.Icon
@@ -43,6 +44,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -148,6 +150,52 @@ constructor(
     // Style options, used in variant picker
     val styleOptions = interactor.styleList
     val selectedStyle = interactor.selectedStyle.distinctUntilChanged()
+
+    // UI style (ESTAILO) options, used in the landing sheet. ESTAILO only replaces surfaces; it
+    // is not part of [styleOptions] because it is not a Monet style.
+    val uiStyleOptions = interactor.uiStyleOptions
+    private val selectedUIStyle: StateFlow<UIStyleOption> =
+        interactor.selectedUIStyle
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.Eagerly, UIStyleOption.NONE)
+    private val _overridingUIStyle = MutableStateFlow<UIStyleOption?>(null)
+    // UI style selected but not yet confirmed by user. UIStyleOption.NONE means "remove it".
+    val previewingUIStyle =
+        combine(selectedUIStyle, _overridingUIStyle) { selected, overriding ->
+                overriding ?: selected
+            }
+            .distinctUntilChanged()
+
+    init {
+        // The settings observer behind [selectedUIStyle] is asynchronous. Keep the optimistic
+        // selection alive until the stored value matches it, then fall back to the stored one so
+        // the chip does not briefly revert to the previous UI style.
+        viewModelScope.launch {
+            combine(selectedUIStyle, _overridingUIStyle) { selected, overriding ->
+                    selected to overriding
+                }
+                .collect { (selected, overriding) ->
+                    if (overriding != null && overriding == selected) {
+                        _overridingUIStyle.compareAndSet(overriding, null)
+                    }
+                }
+        }
+    }
+
+    fun onUIStyleOptionClick(option: UIStyleOption) {
+        _overridingUIStyle.value = option
+    }
+
+    /**
+     * Recomputes the UI style selection when the apply button is pressed. The listener is built
+     * from an older state emission, so using the captured style could apply the previous one.
+     */
+    private fun currentUIStyleSelection(): Pair<UIStyleOption, Boolean> {
+        val selected = selectedUIStyle.value
+        val previewing = _overridingUIStyle.value ?: selected
+        return previewing to (previewing != selected)
+    }
+
     private val _overridingStyle = MutableStateFlow<Int?>(null)
     // Style selected but not yet confirmed by user, this is reset to null if the user cancels
     private val _tempOverridingStyle = MutableStateFlow<Int?>(null)
@@ -332,6 +380,17 @@ constructor(
                     }
             }
         }
+    /**
+     * A UI style preview plus whether it still has to be written. Keeping both in one flow lets
+     * [onApply] combine it with the four color/style flows.
+     */
+    private data class UIStylePreview(val option: UIStyleOption, val needsUpdate: Boolean)
+
+    private val uiStylePreview: Flow<UIStylePreview> =
+        combine(selectedUIStyle, previewingUIStyle) { selected, previewing ->
+                UIStylePreview(previewing, previewing != selected)
+            }
+            .distinctUntilChanged()
 
     /**
      * This function suspends until onApplyComplete is called to accommodate for configuration
@@ -339,51 +398,115 @@ constructor(
      */
     val onApply: Flow<(suspend () -> Unit)?> =
         if (baseFlags.isColorPickerUpdateEnabled()) {
-            combine(selectedColorOption, overridingColorOption, selectedStyle, overridingStyle) {
-                selectedColor,
-                overridingColor,
+            combine(
+                selectedColorOption,
+                overridingColorOption,
                 selectedStyle,
-                overridingStyle ->
+                overridingStyle,
+                uiStylePreview,
+            ) { selectedColor, overridingColor, selectedStyle, overridingStyle, uiStyle ->
                 val colorNeedsUpdate =
                     overridingColor != null && !overridingColor.isEquivalent(selectedColor)
                 val styleNeedsUpdate = overridingStyle != null && overridingStyle != selectedStyle
                 val colorOption = overridingColor ?: selectedColor
-                if ((colorNeedsUpdate || styleNeedsUpdate) && colorOption != null) {
-                    val style = overridingStyle ?: colorOption.style
+                val uiStyleApplies = !uiStyle.option.isNone
+                // ESTAILO only supplies surfaces. The accent keeps coming from the selected
+                // Monet style (BOALS or any other variant).
+                val style =
+                    overridingStyle ?: colorOption?.style ?: ThemeStyle.TONAL_SPOT
+                if (
+                    (colorOption == null && !uiStyle.needsUpdate) ||
+                        (!colorNeedsUpdate && !styleNeedsUpdate && !uiStyle.needsUpdate)
+                ) {
+                    null
+                } else {
+                    val applyColor = colorOption != null && (colorNeedsUpdate || styleNeedsUpdate)
                     {
                         applyAndWaitForColorUpdate(
-                            apply = { interactor.apply(colorOption, style) },
-                            onSuccess = {
-                                logger.logThemeColorApplied(
-                                    colorOption.sourceForLogging,
-                                    // TODO(b/473022455): centralize logging in
-                                    //  ThemesUserEventLogger
-                                    ThemeStyle.toString(style).hashCode(),
-                                    colorOption.seedColor,
-                                )
+                            apply = {
+                                val (liveUIStyle, liveUIStyleNeedsUpdate) =
+                                    currentUIStyleSelection()
+                                val liveColorOption =
+                                    overridingColorOption.value ?: selectedColor
+                                val liveStyle =
+                                    _overridingStyle.value
+                                        ?: liveColorOption?.style
+                                        ?: ThemeStyle.TONAL_SPOT
+                                val liveUIStyleApplies = !liveUIStyle.isNone
+                                val liveColorOrStyleChanged =
+                                    colorNeedsUpdate || styleNeedsUpdate
+                                when {
+                                    liveColorOption != null &&
+                                        liveColorOrStyleChanged &&
+                                        (liveUIStyleNeedsUpdate || liveUIStyleApplies) ->
+                                        interactor.apply(liveColorOption, liveStyle, liveUIStyle)
+                                    liveUIStyleNeedsUpdate -> interactor.applyUIStyle(liveUIStyle)
+                                    applyColor && liveColorOption != null ->
+                                        interactor.apply(liveColorOption, liveStyle)
+                                    else -> true
+                                }
                             },
+                            onSuccess = {
+                                if (applyColor && colorOption != null) {
+                                    logger.logThemeColorApplied(
+                                        colorOption.sourceForLogging,
+                                        // TODO(b/473022455): centralize logging in
+                                        //  ThemesUserEventLogger
+                                        ThemeStyle.toString(style).hashCode(),
+                                        colorOption.seedColor,
+                                    )
+                                }
+                            },
+                            waitForColorUpdate = applyColor,
                         )
                     }
-                } else null
+                }
             }
         } else {
-            combine(overridingColorOption, selectedColorOption) { previewing, selected ->
-                previewing?.let {
-                    if (previewing.isEquivalent(selected)) {
-                        null
-                    } else {
-                        {
-                            applyAndWaitForColorUpdate(
-                                apply = { interactor.apply(it) },
-                                onSuccess = {
+            combine(overridingColorOption, selectedColorOption, uiStylePreview) {
+                previewing,
+                selected,
+                uiStyle ->
+                val colorNeedsUpdate = previewing != null && !previewing.isEquivalent(selected)
+                val uiStyleApplies = !uiStyle.option.isNone
+                // ESTAILO only supplies surfaces; the accent follows the Monet style.
+                val style = previewing?.style ?: ThemeStyle.TONAL_SPOT
+                if (!colorNeedsUpdate && !uiStyle.needsUpdate) {
+                    null
+                } else {
+                    val applyColor = colorNeedsUpdate
+                    {
+                        applyAndWaitForColorUpdate(
+                            apply = {
+                                val (liveUIStyle, liveUIStyleNeedsUpdate) =
+                                    currentUIStyleSelection()
+                                val liveColorOption =
+                                    overridingColorOption.value ?: selected
+                                val liveStyle = liveColorOption?.style ?: ThemeStyle.TONAL_SPOT
+                                val liveUIStyleApplies = !liveUIStyle.isNone
+                                when {
+                                    liveColorOption != null &&
+                                        colorNeedsUpdate &&
+                                        (liveUIStyleNeedsUpdate || liveUIStyleApplies) ->
+                                        interactor.apply(liveColorOption, liveStyle, liveUIStyle)
+                                    liveUIStyleNeedsUpdate -> interactor.applyUIStyle(liveUIStyle)
+                                    applyColor && liveColorOption != null ->
+                                        interactor.apply(liveColorOption, liveStyle)
+                                    else -> true
+                                }
+                            },
+                            onSuccess = {
+                                if (applyColor && previewing != null) {
                                     logger.logThemeColorApplied(
-                                        it.sourceForLogging,
-                                        it.styleForLogging,
-                                        it.seedColor,
+                                        previewing.sourceForLogging,
+                                        ThemeStyle.toString(style).hashCode(),
+                                        previewing.seedColor,
                                     )
-                                },
-                            )
-                        }
+                                }
+                            },
+                            // An ESTAILO-only change does not update Material palette tokens.
+                            waitForColorUpdate = applyColor && previewing != null,
+                        )
                     }
                 }
             }
@@ -392,8 +515,15 @@ constructor(
     private suspend fun applyAndWaitForColorUpdate(
         apply: suspend () -> Boolean,
         onSuccess: () -> Unit,
+        waitForColorUpdate: Boolean = true,
     ) {
         return coroutineScope {
+            if (!waitForColorUpdate) {
+                if (apply()) {
+                    onSuccess()
+                }
+                return@coroutineScope
+            }
             val waitForColorUpdateJob = launch {
                 // Suspend until first color update, or time out after 3 seconds
                 try {
@@ -420,6 +550,7 @@ constructor(
         _overridingColorOption.value = null
         _overridingStyle.value = null
         _tempOverridingStyle.value = null
+        _overridingUIStyle.value = null
     }
 
     /** The list of all available color options for the selected Color Type. */

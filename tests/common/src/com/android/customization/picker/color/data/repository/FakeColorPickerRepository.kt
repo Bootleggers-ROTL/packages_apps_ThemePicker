@@ -24,6 +24,7 @@ import com.android.customization.model.color.ColorOptionImpl
 import com.android.customization.model.color.ColorProviderUtil
 import com.android.customization.model.color.ColorUtils.toColorString
 import com.android.customization.picker.color.shared.model.ColorType
+import com.android.customization.picker.color.shared.model.UIStyleOption
 import com.android.wallpaper.config.BaseFlags
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -43,6 +44,12 @@ class FakeColorPickerRepository @Inject constructor(private val baseFlags: BaseF
 
     private val _selectedStyle = MutableStateFlow<Int?>(null)
     override val selectedStyle = _selectedStyle.asStateFlow()
+
+    private val _uiStyleOptions = MutableStateFlow(listOf(UIStyleOption.NONE))
+    override val uiStyleOptions = _uiStyleOptions.asStateFlow()
+
+    private val _selectedUIStyle = MutableStateFlow(UIStyleOption.NONE)
+    override val selectedUIStyle = _selectedUIStyle.asStateFlow()
 
     private val _freeformColorHue = MutableStateFlow<Float?>(null)
     override val freeformColorHue = _freeformColorHue.asStateFlow()
@@ -234,6 +241,26 @@ class FakeColorPickerRepository @Inject constructor(private val baseFlags: BaseF
         if (applySuccess) {
             _selectedColorOption.value = colorOption
             _selectedStyle.value = style
+        }
+        return applySuccess
+    }
+
+    override suspend fun applyUIStyle(option: UIStyleOption): Boolean {
+        if (applySuccess) {
+            _selectedUIStyle.value = option
+        }
+        return applySuccess
+    }
+
+    override suspend fun apply(
+        colorOption: ColorOption,
+        style: Int,
+        uiStyle: UIStyleOption?,
+    ): Boolean {
+        if (applySuccess) {
+            _selectedColorOption.value = colorOption
+            _selectedStyle.value = style
+            uiStyle?.let { _selectedUIStyle.value = it }
         }
         return applySuccess
     }

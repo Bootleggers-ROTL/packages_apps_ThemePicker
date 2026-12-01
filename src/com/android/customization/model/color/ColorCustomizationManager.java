@@ -37,6 +37,9 @@ import static com.android.customization.model.ResourceConstants.PURE_COLOR_PRESE
 import static com.android.customization.model.ResourceConstants.PURE_COLOR_PRESET_TONAL_HUE_SHIFT_KEY;
 import static com.android.customization.model.ResourceConstants.SHISHUFIED_COLORS_USER_COLOR_KEY;
 import static com.android.customization.model.ResourceConstants.OVERLAY_CATEGORY_SHISHUFIED_COLORS;
+import static com.android.customization.model.ResourceConstants.OVERLAY_CATEGORY_UI_STYLE_ANDROID;
+import static com.android.customization.model.ResourceConstants.OVERLAY_CATEGORY_UI_STYLE_SETTINGS;
+import static com.android.customization.model.ResourceConstants.OVERLAY_CATEGORY_UI_STYLE_SYSUI;
 import static com.android.customization.model.color.ColorProviderUtil.OVERLAY_COLOR_BOTH;
 import static com.android.customization.model.color.ColorProviderUtil.OVERLAY_COLOR_INDEX;
 import static com.android.customization.model.color.ColorProviderUtil.OVERLAY_COLOR_SOURCE;
@@ -102,6 +105,9 @@ public class ColorCustomizationManager implements CustomizationManager<ColorOpti
         COLOR_OVERLAY_SETTINGS.add(PURE_COLOR_PRESET_TONAL_DROP_KEY);
         COLOR_OVERLAY_SETTINGS.add(PURE_COLOR_PRESET_TONAL_LIFT_KEY);
         COLOR_OVERLAY_SETTINGS.add(PURE_COLOR_PRESET_TONAL_HUE_SHIFT_KEY);
+        COLOR_OVERLAY_SETTINGS.add(OVERLAY_CATEGORY_UI_STYLE_ANDROID);
+        COLOR_OVERLAY_SETTINGS.add(OVERLAY_CATEGORY_UI_STYLE_SETTINGS);
+        COLOR_OVERLAY_SETTINGS.add(OVERLAY_CATEGORY_UI_STYLE_SYSUI);
     }
 
     private static ColorCustomizationManager sColorCustomizationManager;
@@ -175,10 +181,24 @@ public class ColorCustomizationManager implements CustomizationManager<ColorOpti
 
     @Override
     public void apply(ColorOption theme, Callback callback) {
-        applyOverlays(theme, callback);
+        applyOverlays(theme, null, callback);
     }
 
-    private void applyOverlays(ColorOption colorOption, Callback callback) {
+    /**
+     * Applies a color option and, in the same secure-settings write, the ESTAILO overlay
+     * categories in {@code uiStyleOverlays}. A null or empty value removes that category.
+     *
+     * <p>Writing both at once matters: two consecutive writes make ThemeOverlayController
+     * reconfigure twice and can leave the previous ESTAILO overlay applied while the settings
+     * observer catches up.
+     */
+    public void apply(ColorOption theme, @Nullable Map<String, String> uiStyleOverlays,
+            Callback callback) {
+        applyOverlays(theme, uiStyleOverlays, callback);
+    }
+
+    private void applyOverlays(ColorOption colorOption,
+            @Nullable Map<String, String> uiStyleOverlays, Callback callback) {
         mExecutorService.submit(() -> {
             String currentStoredOverlays = getStoredOverlays();
             if (TextUtils.isEmpty(currentStoredOverlays)) {
@@ -189,11 +209,32 @@ public class ColorCustomizationManager implements CustomizationManager<ColorOpti
                 overlaysJson = new JSONObject(currentStoredOverlays);
                 JSONObject colorJson = colorOption.getJsonPackages(true);
                 for (String setting : COLOR_OVERLAY_SETTINGS) {
+                    // ESTAILO UI styles are an independent surface modifier. A color change must
+                    // keep them, otherwise picking a color would silently remove the selected UI
+                    // style. Only drop them when the color option itself provides a value for that
+                    // category or when the caller updates it.
+                    if (isUIStyleCategory(setting)
+                            && !colorJson.has(setting)
+                            && (uiStyleOverlays == null
+                                    || !uiStyleOverlays.containsKey(setting))) {
+                        continue;
+                    }
                     overlaysJson.remove(setting);
                 }
                 for (Iterator<String> it = colorJson.keys(); it.hasNext(); ) {
                     String key = it.next();
                     overlaysJson.put(key, colorJson.get(key));
+                }
+                // ESTAILO packages travel in the same write as the color. Empty values remove
+                // the category, which is how UIStyleOption.NONE clears the selected style.
+                if (uiStyleOverlays != null) {
+                    for (Map.Entry<String, String> entry : uiStyleOverlays.entrySet()) {
+                        if (TextUtils.isEmpty(entry.getValue())) {
+                            overlaysJson.remove(entry.getKey());
+                        } else {
+                            overlaysJson.put(entry.getKey(), entry.getValue());
+                        }
+                    }
                 }
                 overlaysJson.put(OVERLAY_COLOR_SOURCE, colorOption.getSource());
                 overlaysJson.put(OVERLAY_COLOR_INDEX, String.valueOf(colorOption.getIndex()));
@@ -231,6 +272,12 @@ public class ColorCustomizationManager implements CustomizationManager<ColorOpti
                 }
             });
         });
+    }
+
+    private static boolean isUIStyleCategory(String setting) {
+        return OVERLAY_CATEGORY_UI_STYLE_ANDROID.equals(setting)
+                || OVERLAY_CATEGORY_UI_STYLE_SETTINGS.equals(setting)
+                || OVERLAY_CATEGORY_UI_STYLE_SYSUI.equals(setting);
     }
 
     @Override

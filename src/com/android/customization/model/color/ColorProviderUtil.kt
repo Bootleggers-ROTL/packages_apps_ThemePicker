@@ -82,7 +82,6 @@ object ColorProviderUtil {
         val pureColorTonalHueShift: String?,
     )
 
-
     /**
      * Builds a [ColorOptionImpl] for a wallpaper-based color with a specified color and style. Only
      * use this when Theme Service cannot be used. Otherwise use

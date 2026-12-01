@@ -20,6 +20,7 @@ import android.content.theming.ThemeStyle
 import com.android.customization.model.color.ColorOption
 import com.android.customization.picker.color.data.repository.ColorPickerRepository
 import com.android.customization.picker.color.shared.model.ColorType
+import com.android.customization.picker.color.shared.model.UIStyleOption
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -36,12 +37,25 @@ class ColorPickerInteractor @Inject constructor(private val repository: ColorPic
 
     val selectedStyle = repository.selectedStyle
 
+    val uiStyleOptions = repository.uiStyleOptions
+
+    val selectedUIStyle = repository.selectedUIStyle
+
     val freeformColorHue = repository.freeformColorHue
 
     suspend fun apply(colorOption: ColorOption): Boolean = repository.apply(colorOption)
 
     suspend fun apply(colorOption: ColorOption, @ThemeStyle.Type style: Int): Boolean =
         repository.apply(colorOption, style)
+
+    suspend fun apply(
+        colorOption: ColorOption,
+        @ThemeStyle.Type style: Int,
+        uiStyle: UIStyleOption?,
+    ): Boolean = repository.apply(colorOption, style, uiStyle)
+
+
+    suspend fun applyUIStyle(option: UIStyleOption): Boolean = repository.applyUIStyle(option)
 
     fun saveFreeformColor(hue: Float) = repository.saveFreeformColor(hue)
 }

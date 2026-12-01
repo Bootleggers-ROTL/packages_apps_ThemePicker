@@ -19,6 +19,7 @@ package com.android.customization.picker.color.data.repository
 import android.content.theming.ThemeStyle
 import com.android.customization.model.color.ColorOption
 import com.android.customization.picker.color.shared.model.ColorType
+import com.android.customization.picker.color.shared.model.UIStyleOption
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -41,11 +42,34 @@ interface ColorPickerRepository {
 
     val freeformColorHue: StateFlow<Float?>
 
+    /** UI styles (ESTAILO) installed on the device, including [UIStyleOption.NONE]. */
+    val uiStyleOptions: Flow<List<UIStyleOption>>
+
+    /** The UI style currently stored in the theme overlays. */
+    val selectedUIStyle: Flow<UIStyleOption>
+
     /** Selects a color option and returns whether the operation was successful */
     suspend fun apply(colorOption: ColorOption): Boolean
 
     /** Selects a color option and style and returns whether the operation was successful */
     suspend fun apply(colorOption: ColorOption, @ThemeStyle.Type style: Int): Boolean
+
+    /**
+     * Selects a color option and style and, when [uiStyle] is not null, writes the ESTAILO
+     * packages in the same settings update. Returns whether the operation was successful.
+     */
+    suspend fun apply(
+        colorOption: ColorOption,
+        @ThemeStyle.Type style: Int,
+        uiStyle: UIStyleOption?,
+    ): Boolean
+
+
+    /**
+     * Applies [option] as the current UI style, or clears it when [UIStyleOption.NONE] is passed.
+     * Returns whether the operation was successful.
+     */
+    suspend fun applyUIStyle(option: UIStyleOption): Boolean
 
     fun saveFreeformColor(hue: Float)
 }

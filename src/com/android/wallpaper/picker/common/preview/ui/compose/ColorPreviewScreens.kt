@@ -16,6 +16,7 @@
 
 package com.android.wallpaper.picker.common.preview.ui.compose
 
+import android.content.theming.ThemeStyle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -41,10 +42,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.theme.PlatformTheme
 import com.android.customization.model.color.ColorOption
+import com.android.customization.picker.color.shared.model.UIStyleOption
 import com.android.customization.picker.color.ui.compose.ColorPreviewTheme
+import com.android.customization.picker.color.ui.compose.buildPreviewScheme
 import com.android.customization.picker.color.ui.viewmodel.ColorPickerViewModel
 import com.android.customization.picker.mode.ui.viewmodel.DarkModeViewModel
-import com.android.systemui.monet.ColorScheme
 import com.android.wallpaper.customization.ui.viewmodel.ThemePickerCustomizationOptionsViewModel
 import com.android.wallpaper.picker.common.preview.ui.viewmodel.WorkspacePreviewScreen
 import com.android.wallpaper.util.DisplayUtils
@@ -72,17 +74,36 @@ fun ColorPreviewScreens(
         darkModeViewModel.previewingIsDarkMode.collectAsStateWithLifecycle(initialValue = false)
     val previewingStyle: Int? by
         colorPickerViewModel.previewingStyle.collectAsStateWithLifecycle(initialValue = null)
+    val previewingUIStyle: UIStyleOption by
+        colorPickerViewModel.previewingUIStyle.collectAsStateWithLifecycle(
+            initialValue = UIStyleOption.NONE
+        )
 
     PlatformTheme {
         val scheme =
-            remember(previewingColorOption, previewingIsDarkMode, previewingStyle) {
+            remember(
+                previewingColorOption,
+                previewingIsDarkMode,
+                previewingStyle,
+                previewingUIStyle,
+            ) {
                 previewingColorOption?.let {
-                    ColorScheme(it.seedColor, previewingIsDarkMode, previewingStyle ?: it.style)
-                        .materialScheme
+                    buildPreviewScheme(
+                        accentSeed = it.seedColor,
+                        isDark = previewingIsDarkMode,
+                        style = previewingStyle ?: it.style ?: ThemeStyle.TONAL_SPOT,
+                        uiStyle = previewingUIStyle,
+                    )
                 }
             }
+        val surfaceAlpha =
+            if (previewingUIStyle.alphaAppliesInDark(previewingIsDarkMode)) {
+                previewingUIStyle.surfaceAlphaFraction
+            } else {
+                1f
+            }
 
-        ColorPreviewTheme(scheme) {
+        ColorPreviewTheme(scheme, surfaceAlpha) {
             var size by remember { mutableStateOf(IntSize.Zero) }
             Box(
                 modifier =

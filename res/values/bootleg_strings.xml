@@ -22,4 +22,14 @@
     <!-- Presentable name for the color variant -->
     <string name="color_variant_option_label_pure_color">Pure color</string>
 
+    <!--
+    Title for the ESTAILO UI style selector shown in the color picker. [CHAR LIMIT=32]
+    -->
+    <string name="uistyle_title">UI style</string>
+
+    <!--
+    Label for the option that removes the current ESTAILO UI style. [CHAR LIMIT=32]
+    -->
+    <string name="uistyle_none">None</string>
+
 </resources>

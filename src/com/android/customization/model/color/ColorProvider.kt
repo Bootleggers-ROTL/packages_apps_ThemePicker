@@ -274,7 +274,6 @@ open class ColorProvider(private val context: Context, stubPackageName: String) 
                                 getItemStringOrNull("pure_color_tonal_hue_shift_", bundleName),
                     )
                 } else null
-
                 if (style == ThemeStyle.MONOCHROMATIC) {
                     hasMonochrome = true
                     monochromeBundleName = bundleName

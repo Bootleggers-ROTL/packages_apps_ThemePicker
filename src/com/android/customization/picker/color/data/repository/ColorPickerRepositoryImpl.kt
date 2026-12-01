@@ -21,13 +21,20 @@ import android.app.ThemeManager
 import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.Context
+import android.content.om.OverlayIdentifier
+import android.content.om.OverlayInfo
+import android.content.om.OverlayManager
 import android.content.pm.PackageManager
 import android.content.theming.IThemeSettingsCallback
 import android.content.theming.ThemeSettings
 import android.content.theming.ThemeStyle
+import android.database.ContentObserver
 import android.graphics.Color
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
+import android.text.TextUtils
 import android.util.Log
 import androidx.core.graphics.toColorInt
 import com.android.customization.model.CustomizationManager
@@ -40,6 +47,7 @@ import com.android.customization.model.color.ColorProviderUtil
 import com.android.customization.model.color.ColorProviderUtil.hueToColorOption
 import com.android.customization.module.CustomizationPreferences
 import com.android.customization.picker.color.shared.model.ColorType
+import com.android.customization.picker.color.shared.model.UIStyleOption
 import com.android.systemui.monet.ColorScheme
 import com.android.themepicker.R
 import com.android.wallpaper.config.BaseFlags
@@ -61,10 +69,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 @Singleton
 class ColorPickerRepositoryImpl
@@ -88,6 +99,10 @@ constructor(
                 PackageManager.PERMISSION_GRANTED
     private val colorProvider =
         ColorProvider(appContext, appContext.getString(R.string.themes_stub_package))
+    private val overlayManager: OverlayManager? =
+        appContext.getSystemService(OverlayManager::class.java)
+    // Constructor parameters without `val` are not visible from member functions.
+    private val ioDispatcher: CoroutineDispatcher = backgroundDispatcher
 
     init {
         if (shouldUseThemeService) {
@@ -113,6 +128,122 @@ constructor(
             .flowOn(backgroundDispatcher)
             // Make this a shared flow to make sure only one listener is added.
             .shareIn(scope = scope, started = SharingStarted.WhileSubscribed(), replay = 1)
+
+    private val storedUIStylePackage: Flow<String?> =
+        callbackFlow {
+                fun readCurrent(): String? =
+                    runCatching {
+                            val stored =
+                                Settings.Secure.getString(
+                                    appContext.contentResolver,
+                                    ResourceConstants.THEME_SETTING,
+                                )
+                            if (TextUtils.isEmpty(stored)) {
+                                null
+                            } else {
+                                val raw =
+                                    JSONObject(stored)
+                                        .optString(
+                                            ResourceConstants.OVERLAY_CATEGORY_UI_STYLE_ANDROID,
+                                            "",
+                                        )
+                                if (raw.isEmpty()) null
+                                else
+                                    OverlayIdentifier.fromString(raw).packageName?.takeIf {
+                                        it.isNotEmpty()
+                                    }
+                            }
+                        }
+                        .getOrNull()
+
+                val observer =
+                    object : ContentObserver(Handler(Looper.getMainLooper())) {
+                        override fun onChange(selfChange: Boolean, uri: Uri?) {
+                            trySend(readCurrent())
+                        }
+                    }
+                appContext.contentResolver.registerContentObserver(
+                    Settings.Secure.getUriFor(ResourceConstants.THEME_SETTING),
+                    false,
+                    observer,
+                )
+                trySend(readCurrent())
+                awaitClose { appContext.contentResolver.unregisterContentObserver(observer) }
+            }
+            .flowOn(backgroundDispatcher)
+            .shareIn(scope = scope, started = SharingStarted.WhileSubscribed(), replay = 1)
+
+    private val settingsChanged =
+        callbackFlow {
+                trySend(Unit)
+                colorManager.setListener { trySend(Unit) }
+                awaitClose { colorManager.setListener(null) }
+            }
+            // Make this a shared flow to prevent colorManager.setListener from being called
+            // every time this flow is collected, since colorManager is a singleton.
+            .shareIn(scope = scope, started = SharingStarted.WhileSubscribed(), replay = 1)
+    /**
+     * UI styles (ESTAILO) installed on the device. The list is read once: installing or removing an
+     * overlay package already requires an overlay refresh.
+     */
+    private val installedUIStyles: Flow<List<UIStyleOption>> =
+        flow {
+                fun overlaysFor(target: String, category: String): Map<String, String> =
+                    runCatching { overlayManager?.getOverlayInfosForTarget(target, appContext.user) }
+                        .onFailure { Log.w(TAG, "UI_STYLE: list failed", it) }
+                        .getOrNull()
+                        .orEmpty()
+                        .filter { it.category == category }
+                        .distinctBy { it.packageName }
+                        .mapNotNull { info ->
+                            resolveAppLabel(info.packageName)?.let { label -> label to info.packageName }
+                        }
+                        .toMap()
+                val candidates =
+                    runCatching {
+                            overlayManager?.getOverlayInfosForTarget(
+                                ResourceConstants.ANDROID_PACKAGE,
+                                appContext.user,
+                            )
+                        }
+                        .onFailure { Log.w(TAG, "UI_STYLE: list failed", it) }
+                        .getOrNull()
+                        .orEmpty()
+                        .filter { it.category == ResourceConstants.OVERLAY_CATEGORY_UI_STYLE_ANDROID }
+                        .distinctBy { it.packageName }
+                val settingsByLabel =
+                    overlaysFor(
+                        ResourceConstants.SETTINGS_PACKAGE,
+                        ResourceConstants.OVERLAY_CATEGORY_UI_STYLE_SETTINGS,
+                    )
+                val sysuiByLabel =
+                    overlaysFor(
+                        ResourceConstants.SYSUI_PACKAGE,
+                        ResourceConstants.OVERLAY_CATEGORY_UI_STYLE_SYSUI,
+                    )
+                val options = mutableListOf(UIStyleOption.NONE)
+                candidates.forEach { info ->
+                    // The user may have installed a broken package; skip it, don't crash.
+                    val option =
+                        runCatching { readUIStyleOption(info, settingsByLabel, sysuiByLabel) }
+                            .onFailure {
+                                Log.w(TAG, "UI_STYLE: read failed for ${info.packageName}", it)
+                            }
+                            .getOrNull()
+                    option?.let(options::add)
+                }
+                emit(options)
+            }
+            .flowOn(backgroundDispatcher)
+            .shareIn(scope = scope, started = SharingStarted.Lazily, replay = 1)
+
+    override val uiStyleOptions: Flow<List<UIStyleOption>> = installedUIStyles
+
+    override val selectedUIStyle: Flow<UIStyleOption> =
+        combine(installedUIStyles, storedUIStylePackage) { options, selectedPackage ->
+            options.firstOrNull { it.androidPackage == selectedPackage } ?: UIStyleOption.NONE
+        }
+
     private val homeWallpaperColors: Flow<WallpaperColors?> =
         wallpaperColorsCallback
             .filter { (screen, _) -> screen == Screen.HOME_SCREEN }
@@ -212,16 +343,6 @@ constructor(
         } else {
             _colorOptions
         }
-
-    private val settingsChanged =
-        callbackFlow {
-                trySend(Unit)
-                colorManager.setListener { trySend(Unit) }
-                awaitClose { colorManager.setListener(null) }
-            }
-            // Make this a shared flow to prevent colorManager.setListener from being called
-            // every time this flow is collected, since colorManager is a singleton.
-            .shareIn(scope = scope, started = SharingStarted.WhileSubscribed(), replay = 1)
 
     private val selectedThemeSettings =
         callbackFlow {
@@ -370,8 +491,58 @@ constructor(
     }
 
     /** Selects a color option and style and returns whether the operation was successful */
-    override suspend fun apply(colorOption: ColorOption, @ThemeStyle.Type style: Int): Boolean {
-        val colorOptionForApply =
+    override suspend fun apply(colorOption: ColorOption, @ThemeStyle.Type style: Int): Boolean =
+        apply(colorOptionForStyle(colorOption, style))
+
+    /**
+     * Selects a color option, style and ESTAILO UI style.
+     *
+     * With ThemeService and a non-BOALS style, the service owns the color settings, so the color
+     * is written through it and the ESTAILO categories are written afterwards without touching the
+     * rest of the JSON. BOALS and the legacy path still write color and ESTAILO together in one
+     * [ColorCustomizationManager] write.
+     */
+    override suspend fun apply(
+        colorOption: ColorOption,
+        @ThemeStyle.Type style: Int,
+        uiStyle: UIStyleOption?,
+    ): Boolean {
+        val colorOptionForApply = colorOptionForStyle(colorOption, style)
+        if (uiStyle == null) {
+            return apply(colorOptionForApply)
+        }
+        if (shouldUseThemeService && style != ThemeStyle.PURE_COLOR) {
+            // Write UIStyle keys first so ThemeStateManager reads and preserves them when
+            // applying the Monet settings, avoiding a read-modify-write race on THEME_SETTING.
+            if (!applyUIStyle(uiStyle)) {
+                return false
+            }
+            return apply(colorOptionForApply)
+        }
+        return suspendCancellableCoroutine { continuation ->
+            colorManager.apply(
+                colorOptionForApply,
+                uiStyle.toOverlayPackages(),
+                object : CustomizationManager.Callback {
+                    override fun onSuccess() {
+                        continuation.resumeWith(Result.success(true))
+                    }
+
+                    override fun onError(throwable: Throwable?) {
+                        Log.w(TAG, "Apply theme with error", throwable)
+                        continuation.resumeWith(Result.success(false))
+                    }
+                },
+            )
+        }
+    }
+
+    /** Rebuilds [colorOption] with [style], which may be BOALS even for non-BOALS seeds. */
+    private fun colorOptionForStyle(
+        colorOption: ColorOption,
+        @ThemeStyle.Type style: Int,
+    ): ColorOption =
+        run {
             if (style == ThemeStyle.PURE_COLOR) {
                 if (colorOption.source == ColorProviderUtil.COLOR_SOURCE_PRESET) {
                     ColorProviderUtil.buildPreset(
@@ -423,12 +594,128 @@ constructor(
                     )
                 }
             }
-        return apply(colorOptionForApply)
-    }
+        }
 
     override fun saveFreeformColor(hue: Float) {
         (wallpaperPreferences as CustomizationPreferences).setFreeformColorHue(hue)
         _freeformColorHue.value = hue
+    }
+
+    private fun resolveAppLabel(packageName: String): String? =
+        runCatching {
+                appContext.packageManager
+                    .getApplicationLabel(
+                        appContext.packageManager.getApplicationInfo(packageName, /* flags= */ 0)
+                    )
+                    .toString()
+            }
+            .getOrNull()
+
+    /** Reads the metadata an ESTAILO overlay publishes through its resources. */
+    private fun readUIStyleOption(
+        info: OverlayInfo,
+        settingsByLabel: Map<String, String>,
+        sysuiByLabel: Map<String, String>,
+    ): UIStyleOption? =
+        runCatching {
+                val packageResources =
+                    appContext.createPackageContext(info.packageName, 0).resources
+                fun colorId(name: String): Int =
+                    packageResources.getIdentifier(name, "color", info.packageName)
+                fun integerId(name: String): Int =
+                    packageResources.getIdentifier(name, "integer", info.packageName)
+
+                val lightId = colorId("uistyle_color_light")
+                val darkId = colorId("uistyle_color_dark")
+                val alphaId = integerId("uistyle_surface_alpha")
+                val alpha =
+                    if (alphaId != 0) {
+                        packageResources.getInteger(alphaId).coerceIn(0, UIStyleOption.OPAQUE_ALPHA)
+                    } else {
+                        UIStyleOption.OPAQUE_ALPHA
+                    }
+                if (lightId == 0 && darkId == 0 && alpha >= UIStyleOption.OPAQUE_ALPHA) {
+                    // Not a valid UIStyle overlay (defines neither custom surfaces nor alpha).
+                    return@runCatching null
+                }
+                val lightColor =
+                    if (lightId != 0) packageResources.getColor(lightId, null) else 0
+                val darkColor = if (darkId != 0) packageResources.getColor(darkId, null) else 0
+                val profileId = integerId("uistyle_color_profile")
+                val profile =
+                    when {
+                        profileId != 0 -> packageResources.getInteger(profileId)
+                        lightId != 0 && darkId != 0 -> UIStyleOption.PROFILE_BOTH
+                        darkId != 0 -> UIStyleOption.PROFILE_DARK
+                        lightId != 0 -> UIStyleOption.PROFILE_LIGHT
+                        // Transparency-only: UIStyleSpecResolver resolves this case to BOTH.
+                        else -> UIStyleOption.PROFILE_BOTH
+                    }
+                val label = resolveAppLabel(info.packageName) ?: return@runCatching null
+
+                UIStyleOption(
+                    androidPackage = info.packageName,
+                    // Grouped like AOSP icon packs: android overlay is the anchor, while
+                    // settings and systemui overlays are optional and matched by theme label.
+                    settingsPackage = settingsByLabel[label],
+                    systemUiPackage = sysuiByLabel[label],
+                    label = label,
+                    lightColor = if (lightColor != 0) lightColor else darkColor,
+                    darkColor = if (darkColor != 0) darkColor else lightColor,
+                    profile = profile,
+                    surfaceAlpha = alpha,
+                )
+            }
+            .getOrNull()
+
+    /**
+     * Writes the ESTAILO overlay trio into the same secure setting [ColorCustomizationManager]
+     * uses, which is also the one ThemeOverlayController observes.
+     *
+     * The Monet style is left untouched: ESTAILO only supplies surfaces, so selecting a UI style
+     * must not silently replace the accent style the user picked.
+     */
+    override suspend fun applyUIStyle(option: UIStyleOption): Boolean =
+        withContext(ioDispatcher) {
+            runCatching {
+                    val stored =
+                        Settings.Secure.getString(
+                            appContext.contentResolver,
+                            ResourceConstants.THEME_SETTING,
+                        )
+                    val overlays =
+                        if (TextUtils.isEmpty(stored)) JSONObject() else JSONObject(stored)
+                    putOrRemove(
+                        overlays,
+                        ResourceConstants.OVERLAY_CATEGORY_UI_STYLE_ANDROID,
+                        option.androidPackage,
+                    )
+                    putOrRemove(
+                        overlays,
+                        ResourceConstants.OVERLAY_CATEGORY_UI_STYLE_SETTINGS,
+                        option.settingsPackage,
+                    )
+                    putOrRemove(
+                        overlays,
+                        ResourceConstants.OVERLAY_CATEGORY_UI_STYLE_SYSUI,
+                        option.systemUiPackage,
+                    )
+                    Settings.Secure.putString(
+                        appContext.contentResolver,
+                        ResourceConstants.THEME_SETTING,
+                        overlays.toString(),
+                    )
+                }
+                .onFailure { Log.w(TAG, "Failed to apply UI style $option", it) }
+                .getOrDefault(false)
+        }
+
+    private fun putOrRemove(json: JSONObject, key: String, value: String?) {
+        if (value.isNullOrEmpty()) {
+            json.remove(key)
+        } else {
+            json.put(key, value)
+        }
     }
 
     companion object {

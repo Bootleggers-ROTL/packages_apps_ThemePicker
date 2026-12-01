@@ -16,11 +16,13 @@
 
 package com.android.customization.picker.color.ui.compose
 
+import android.content.theming.ThemeStyle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation.Horizontal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,11 +37,15 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -73,11 +79,11 @@ import com.android.compose.animation.bounceable
 import com.android.compose.theme.PlatformTheme
 import com.android.customization.model.color.ColorOption
 import com.android.customization.picker.color.shared.model.ColorType
+import com.android.customization.picker.color.shared.model.UIStyleOption
 import com.android.customization.picker.color.ui.viewmodel.ColorOptionIconViewModel
 import com.android.customization.picker.color.ui.viewmodel.ColorOptionViewModel
 import com.android.customization.picker.color.ui.viewmodel.ColorPickerViewModel
 import com.android.customization.picker.mode.ui.viewmodel.DarkModeViewModel
-import com.android.systemui.monet.ColorScheme
 import com.android.themepicker.R
 import kotlin.math.ceil
 import kotlinx.coroutines.CoroutineScope
@@ -111,6 +117,20 @@ fun ColorFloatingSheet(
         )
     val previewingStyle: Int? by
         colorPickerViewModel.previewingStyle.collectAsStateWithLifecycle(initialValue = null)
+    val uiStyleOptions: List<UIStyleOption> by
+        colorPickerViewModel.uiStyleOptions.collectAsStateWithLifecycle(initialValue = emptyList())
+    /* LOG???  */
+    androidx.compose.runtime.LaunchedEffect(uiStyleOptions) {
+        android.util.Log.d(
+            "UIStylePicker",
+            "uiStyleOptions=${uiStyleOptions.size} " +
+                uiStyleOptions.map { it.androidPackage ?: "NONE" },
+        )
+    }
+    val previewingUIStyle: UIStyleOption by
+        colorPickerViewModel.previewingUIStyle.collectAsStateWithLifecycle(
+            initialValue = UIStyleOption.NONE
+        )
     val styleOptions = colorPickerViewModel.styleOptions.map { StyleBounceable(it) }
     val hueSliderPosition: Float by
         colorPickerViewModel.hueSliderPosition.collectAsStateWithLifecycle(
@@ -119,14 +139,23 @@ fun ColorFloatingSheet(
 
     PlatformTheme {
         val scheme =
-            remember(previewingColorOption, previewingIsDarkMode, previewingStyle) {
+            remember(
+                previewingColorOption,
+                previewingIsDarkMode,
+                previewingStyle,
+                previewingUIStyle,
+            ) {
                 previewingColorOption?.let {
-                    ColorScheme(it.seedColor, previewingIsDarkMode, previewingStyle ?: it.style)
-                        .materialScheme
+                    buildPreviewScheme(
+                        accentSeed = it.seedColor,
+                        isDark = previewingIsDarkMode,
+                        style = previewingStyle ?: it.style ?: ThemeStyle.TONAL_SPOT,
+                        uiStyle = previewingUIStyle,
+                    )
                 }
             }
-
-        ColorPreviewTheme(scheme) {
+        // Keep the picker sheet opaque so controls stay legible; ColorPreviewScreens renders alpha.
+        ColorPreviewTheme(scheme, surfaceAlpha = 1f) {
             AnimatedContent(
                 targetState = screen,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -139,6 +168,9 @@ fun ColorFloatingSheet(
                             isDarkModeToggleEnabled = isDarkModeToggleEnabled,
                             colorSeedOptions = colorSeedOptions,
                             selectedColorSeedKey = previewingColorOptionKey,
+                            uiStyleOptions = uiStyleOptions,
+                            previewingUIStyle = previewingUIStyle,
+                            onSelectUIStyle = colorPickerViewModel::onUIStyleOptionClick,
                             navigateToVariantPicker = {
                                 colorPickerViewModel.setScreen(
                                     ColorPickerViewModel.Screen.VARIANT_PICKER
@@ -189,6 +221,9 @@ fun ColorFloatingSheetLanding(
     isDarkModeToggleEnabled: Boolean,
     colorSeedOptions: List<Pair<ColorType, List<ColorOptionViewModel>>>,
     selectedColorSeedKey: String?,
+    uiStyleOptions: List<UIStyleOption>,
+    previewingUIStyle: UIStyleOption,
+    onSelectUIStyle: (UIStyleOption) -> Unit,
     navigateToVariantPicker: () -> Unit,
     navigateToFreeformPicker: () -> Unit,
     modifier: Modifier,
@@ -214,6 +249,8 @@ fun ColorFloatingSheetLanding(
                     // group
                     endIdx += 1
                 }
+                startIdx += optionCount
+                hasPreviousGroup = true
             }
             return@derivedStateOf R.string.wallpaper_color_tab
         }
@@ -340,8 +377,94 @@ fun ColorFloatingSheetLanding(
                         },
                 )
             }
+
+            // Only offer the selector when there is something to choose: [uiStyleOptions] always
+            // contains UIStyleOption.NONE.
+            if (uiStyleOptions.size > 1) {
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Text(
+                    text = stringResource(R.string.uistyle_title),
+                    color = colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(uiStyleOptions, key = { it.androidPackage ?: "none" }) { option ->
+                        UIStyleChip(
+                            option = option,
+                            isSelected = option == previewingUIStyle,
+                            isDarkMode = isDarkMode,
+                            onClick = { onSelectUIStyle(option) },
+                        )
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun UIStyleChip(
+    option: UIStyleOption,
+    isSelected: Boolean,
+    isDarkMode: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme: CustomColorScheme = LocalAnimatedColorScheme.current
+    val swatchColor =
+        when {
+            option.isNone -> colorScheme.surfaceDim
+            else ->
+                (if (isDarkMode) option.darkColor else option.lightColor)
+                    .takeIf { it != 0 }
+                    ?.let { Color(it) }
+                    // Transparency-only style: no color of its own, show a neutral dot.
+                    ?: colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+        }
+    FilterChip(
+        selected = isSelected,
+        onClick = onClick,
+        label = {
+            Text(
+                text = if (option.isNone) stringResource(R.string.uistyle_none) else option.label,
+                maxLines = 1,
+            )
+        },
+        leadingIcon = {
+            Box(
+                modifier =
+                    Modifier.size(18.dp)
+                        .clip(CircleShape)
+                        .background(swatchColor)
+                        .drawBehind {
+                            if (option.isNone) {
+                                drawLine(
+                                    color = colorScheme.onSurfaceVariant,
+                                    start = Offset(4.dp.toPx(), size.height - 4.dp.toPx()),
+                                    end = Offset(size.width - 4.dp.toPx(), 4.dp.toPx()),
+                                    strokeWidth = 2.dp.toPx(),
+                                )
+                            }
+                        }
+            )
+        },
+        colors =
+            FilterChipDefaults.filterChipColors(
+                containerColor = colorScheme.surfaceDim,
+                labelColor = colorScheme.onSurface,
+                selectedContainerColor = colorScheme.secondaryContainer,
+                selectedLabelColor = colorScheme.onSecondaryContainer,
+            ),
+        modifier = modifier,
+    )
 }
 
 @Composable
