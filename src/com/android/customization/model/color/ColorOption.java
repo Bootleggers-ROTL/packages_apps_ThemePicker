@@ -68,7 +68,7 @@ public abstract class ColorOption implements CustomizationOption<ColorOption> {
 
     /** Espejo del enum que consume SystemUI. */
     public enum PureColorAccentSource {
-        USER_COLOR, PURE_COLOR_BUNDLE, WALLPAPER
+        USER_COLOR, PURE_COLOR_BUNDLE, WALLPAPER, UI_STYLE_BACKGROUND
     }
 
     /** Origen del acento de esta opción; los presets BOALS lo sobrescriben. */

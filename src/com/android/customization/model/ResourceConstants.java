@@ -84,6 +84,9 @@ public interface ResourceConstants {
     String PURE_COLOR_PRESET_TONAL_LIFT_KEY = "android.theme.customization.pure_color_preset_tonal_lift";
     String PURE_COLOR_PRESET_TONAL_HUE_SHIFT_KEY =
             "android.theme.customization.pure_color_preset_tonal_hue_shift";
+    String OVERLAY_CATEGORY_UI_STYLE_ANDROID = "android.theme.customization.ui_style.android";
+    String OVERLAY_CATEGORY_UI_STYLE_SETTINGS = "android.theme.customization.ui_style.settings";
+    String OVERLAY_CATEGORY_UI_STYLE_SYSUI = "android.theme.customization.ui_style.systemui";
 
     /**
      * Global Android theme category (default theme prebundled with the OS)

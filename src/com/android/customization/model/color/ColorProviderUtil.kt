@@ -37,6 +37,9 @@ import com.android.customization.model.ResourceConstants.PURE_COLOR_PRESET_TONAL
 import com.android.customization.model.ResourceConstants.SHISHUFIED_COLORS_USER_COLOR_KEY
 import com.android.customization.model.ResourceConstants.OVERLAY_CATEGORY_SHISHUFIED_COLORS
 import com.android.customization.model.ResourceConstants.OVERLAY_CATEGORY_SYSTEM_PALETTE
+import com.android.customization.model.ResourceConstants.OVERLAY_CATEGORY_UI_STYLE_ANDROID
+import com.android.customization.model.ResourceConstants.OVERLAY_CATEGORY_UI_STYLE_SETTINGS
+import com.android.customization.model.ResourceConstants.OVERLAY_CATEGORY_UI_STYLE_SYSUI
 import com.android.customization.model.color.ColorUtils.toColorString
 import com.android.customization.picker.color.shared.model.ColorType
 import com.android.systemui.monet.ColorScheme
@@ -82,6 +85,11 @@ object ColorProviderUtil {
         val pureColorTonalHueShift: String?,
     )
 
+    data class UIStylePackages(
+        val uiStyleAndroidPackage: String?,
+        val uiStyleSettingsPackage: String?,
+        val uiStyleSystemUiPackage: String?,
+    )
 
     /**
      * Builds a [ColorOptionImpl] for a wallpaper-based color with a specified color and style. Only
@@ -170,6 +178,7 @@ object ColorProviderUtil {
         type: ColorType = ColorType.PRESET_COLOR,
         isColorPickerUpdateEnabled: Boolean,
         pureColorPreset: PureColorPreset? = null,
+        uiStylePackages: UIStylePackages? = null,
     ): ColorOptionImpl {
         val builder = ColorOptionImpl.Builder()
         builder.title = title
@@ -187,6 +196,14 @@ object ColorProviderUtil {
         builder.seedColor = color
         builder.addOverlayPackage(OVERLAY_CATEGORY_COLOR, toColorString(color))
         builder.addOverlayPackage(OVERLAY_CATEGORY_SYSTEM_PALETTE, toColorString(color))
+        if (uiStylePackages != null) {
+            builder.addOverlayPackage(OVERLAY_CATEGORY_UI_STYLE_ANDROID,
+                    uiStylePackages.uiStyleAndroidPackage)
+            builder.addOverlayPackage(OVERLAY_CATEGORY_UI_STYLE_SETTINGS,
+                    uiStylePackages.uiStyleSettingsPackage)
+            builder.addOverlayPackage(OVERLAY_CATEGORY_UI_STYLE_SYSUI,
+                    uiStylePackages.uiStyleSystemUiPackage)
+        }
         if (pureColorPreset == null && style == ThemeStyle.PURE_COLOR) {
             builder.addOverlayPackage(SHISHUFIED_COLORS_USER_COLOR_KEY, toColorString(color))
             builder.addOverlayPackage(PURE_COLOR_ACCENT_SOURCE_SETTING_KEY, "USER_COLOR")

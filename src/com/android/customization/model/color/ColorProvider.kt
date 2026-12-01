@@ -31,6 +31,7 @@ import com.android.customization.model.ResourcesApkProvider
 import com.android.customization.model.color.ColorProviderUtil.COLOR_SOURCE_HOME
 import com.android.customization.model.color.ColorProviderUtil.COLOR_SOURCE_PRESET
 import com.android.customization.model.color.ColorProviderUtil.PureColorPreset
+import com.android.customization.model.color.ColorProviderUtil.UIStylePackages
 import com.android.customization.model.color.ColorUtils.toColorString
 import com.android.customization.picker.color.shared.model.ColorType
 import com.android.systemui.monet.ColorScheme
@@ -258,6 +259,17 @@ open class ColorProvider(private val context: Context, stubPackageName: String) 
                     } catch (e: IllegalArgumentException) {
                         ThemeStyle.TONAL_SPOT
                     }
+                val uiStyleAndroidPackage =
+                    getItemStringOrNull("uistyle_android_package", bundleName)
+                val uiStylePackages = if (style == ThemeStyle.PURE_COLOR) {
+                    UIStylePackages(
+                        uiStyleAndroidPackage = uiStyleAndroidPackage,
+                        uiStyleSettingsPackage =
+                                getItemStringOrNull("uistyle_settings_package", bundleName),
+                        uiStyleSystemUiPackage =
+                                getItemStringOrNull("uistyle_systemui_package", bundleName),
+                    )
+                } else null
                 val pureColorPreset = if (style == ThemeStyle.PURE_COLOR) {
                     PureColorPreset(
                         pureColorAccent = toColorString(color),
@@ -266,7 +278,9 @@ open class ColorProvider(private val context: Context, stubPackageName: String) 
                                 "pure_color_tertiary_seed_", bundleName)?.let { toColorString(it) },
                         pureColorTertiaryPurity =
                                 getItemStringOrNull("pure_color_tertiary_pure_", bundleName),
-                        pureColorAccentSource = ColorOption.PureColorAccentSource.PURE_COLOR_BUNDLE,
+                        pureColorAccentSource = if (uiStyleAndroidPackage != null)
+                            ColorOption.PureColorAccentSource.UI_STYLE_BACKGROUND
+                        else ColorOption.PureColorAccentSource.PURE_COLOR_BUNDLE,
                         pureColorTonalGain = getItemStringOrNull("pure_color_tonal_gain_", bundleName),
                         pureColorTonalDrop = getItemStringOrNull("pure_color_tonal_drop_", bundleName),
                         pureColorTonalLift = getItemStringOrNull("pure_color_tonal_lift_", bundleName),
@@ -274,7 +288,6 @@ open class ColorProvider(private val context: Context, stubPackageName: String) 
                                 getItemStringOrNull("pure_color_tonal_hue_shift_", bundleName),
                     )
                 } else null
-
                 if (style == ThemeStyle.MONOCHROMATIC) {
                     hasMonochrome = true
                     monochromeBundleName = bundleName
@@ -289,6 +302,7 @@ open class ColorProvider(private val context: Context, stubPackageName: String) 
                         )
                     } else {
                         ColorProviderUtil.buildPreset(
+                            context = context,
                             title = title,
                             color = color,
                             // Color option index value starts from 1.

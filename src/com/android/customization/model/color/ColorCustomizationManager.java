@@ -37,6 +37,9 @@ import static com.android.customization.model.ResourceConstants.PURE_COLOR_PRESE
 import static com.android.customization.model.ResourceConstants.PURE_COLOR_PRESET_TONAL_HUE_SHIFT_KEY;
 import static com.android.customization.model.ResourceConstants.SHISHUFIED_COLORS_USER_COLOR_KEY;
 import static com.android.customization.model.ResourceConstants.OVERLAY_CATEGORY_SHISHUFIED_COLORS;
+import static com.android.customization.model.ResourceConstants.OVERLAY_CATEGORY_UI_STYLE_ANDROID;
+import static com.android.customization.model.ResourceConstants.OVERLAY_CATEGORY_UI_STYLE_SETTINGS;
+import static com.android.customization.model.ResourceConstants.OVERLAY_CATEGORY_UI_STYLE_SYSUI;
 import static com.android.customization.model.color.ColorProviderUtil.OVERLAY_COLOR_BOTH;
 import static com.android.customization.model.color.ColorProviderUtil.OVERLAY_COLOR_INDEX;
 import static com.android.customization.model.color.ColorProviderUtil.OVERLAY_COLOR_SOURCE;
@@ -102,6 +105,9 @@ public class ColorCustomizationManager implements CustomizationManager<ColorOpti
         COLOR_OVERLAY_SETTINGS.add(PURE_COLOR_PRESET_TONAL_DROP_KEY);
         COLOR_OVERLAY_SETTINGS.add(PURE_COLOR_PRESET_TONAL_LIFT_KEY);
         COLOR_OVERLAY_SETTINGS.add(PURE_COLOR_PRESET_TONAL_HUE_SHIFT_KEY);
+        COLOR_OVERLAY_SETTINGS.add(OVERLAY_CATEGORY_UI_STYLE_ANDROID);
+        COLOR_OVERLAY_SETTINGS.add(OVERLAY_CATEGORY_UI_STYLE_SETTINGS);
+        COLOR_OVERLAY_SETTINGS.add(OVERLAY_CATEGORY_UI_STYLE_SYSUI);
     }
 
     private static ColorCustomizationManager sColorCustomizationManager;
