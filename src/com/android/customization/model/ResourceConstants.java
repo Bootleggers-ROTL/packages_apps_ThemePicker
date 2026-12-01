@@ -69,6 +69,9 @@ public interface ResourceConstants {
     String OVERLAY_CATEGORY_ICON_THEMEPICKER = "android.theme.customization.icon_pack.themepicker";
     String OVERLAY_CATEGORY_SHISHUFIED_COLORS =
             "android.theme.customization.shishufied_colors";
+    String OVERLAY_CATEGORY_UI_STYLE_ANDROID = "android.theme.customization.ui_style.android";
+    String OVERLAY_CATEGORY_UI_STYLE_SETTINGS = "android.theme.customization.ui_style.settings";
+    String OVERLAY_CATEGORY_UI_STYLE_SYSUI = "android.theme.customization.ui_style.systemui";
     String PURE_COLOR_ACCENT_SOURCE_SETTING_KEY =
             "android.theme.customization.pure_color_accent_source";
     String PURE_COLOR_ACCENT_COLOR_KEY = "android.theme.customization.pure_color_accent_color";
