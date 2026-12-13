@@ -214,6 +214,14 @@ fun ColorFloatingSheet(
     }
 }
 
+private fun sectionTitleRes(colorType: ColorType): Int =
+    when (colorType) {
+        ColorType.FREEFORM_COLOR -> R.string.user_presets_color_title
+        ColorType.WALLPAPER_COLOR -> R.string.wallpaper_seeds_color_title
+        ColorType.PRESET_COLOR -> R.string.bundle_seeds_color_title
+    }
+
+
 @Composable
 fun ColorFloatingSheetLanding(
     isDarkMode: Boolean,
@@ -234,25 +242,25 @@ fun ColorFloatingSheetLanding(
         derivedStateOf {
             val firstVisibleIndex = lazyListState.firstVisibleItemIndex
             var startIdx = 0
-            var endIdx = 0
+            var hasPreviousGroup = false
+            var visibleColorType: ColorType? = null
             for (colorTypeToOptions in colorSeedOptions) {
-                endIdx += colorTypeToOptions.second.size
-                if (firstVisibleIndex in startIdx..<endIdx) {
-                    return@derivedStateOf when (colorTypeToOptions.first) {
-                        ColorType.WALLPAPER_COLOR -> R.string.wallpaper_color_title_2
-                        ColorType.PRESET_COLOR -> R.string.preset_color_tab_2
-                        ColorType.FREEFORM_COLOR -> R.string.freeform_color_title
-                    }
-                } else {
-                    startIdx = endIdx
-                    // Account for the divider added between color types, and count it as the next
-                    // group
-                    endIdx += 1
+                val optionCount = colorTypeToOptions.second.size
+                if (optionCount == 0) {
+                    continue
+                }
+                if (hasPreviousGroup) {
+                    // The divider counts as its own item before the next group.
+                    startIdx += 1
+                }
+                if (firstVisibleIndex < startIdx + optionCount) {
+                    visibleColorType = colorTypeToOptions.first
+                    break
                 }
                 startIdx += optionCount
                 hasPreviousGroup = true
             }
-            return@derivedStateOf R.string.wallpaper_color_tab
+            sectionTitleRes(visibleColorType ?: ColorType.WALLPAPER_COLOR)
         }
     }
 
@@ -314,11 +322,16 @@ fun ColorFloatingSheetLanding(
                     Modifier.semantics { testTagsAsResourceId = true }
                         .testTag("com.google.android.apps.wallpaper:id/colors_horizontal_list"),
             ) {
-                colorSeedOptions.forEachIndexed { colorTypeIdx, colorTypeToOptions ->
+                var hasVisibleGroup = false
+                colorSeedOptions.forEach { colorTypeToOptions ->
                     val colorList = colorTypeToOptions.second
-                    if (colorTypeIdx != 0 && colorList.isNotEmpty()) {
+                    if (colorList.isEmpty()) {
+                        return@forEach
+                    }
+                    if (hasVisibleGroup) {
                         item { OptionListGroupDivider() }
                     }
+                    hasVisibleGroup = true
                     itemsIndexed(colorList) { idx, option ->
                         ColorSeedOption(
                             isDarkMode = isDarkMode,

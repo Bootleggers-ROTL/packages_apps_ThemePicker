@@ -32,4 +32,12 @@
     -->
     <string name="uistyle_none">None</string>
 
+    <!-- Section title for the user's own saved colors in the color picker. [CHAR_LIMIT=20]-->
+    <string name="user_presets_color_title">Your presets</string>
+    <!-- Section title for the seeds extracted from the wallpaper. [CHAR_LIMIT=20]-->
+    <string name="wallpaper_seeds_color_title">Wallpaper seeds</string>
+    <!-- Section title for the seeds provided by the installed color bundles.
+        [CHAR_LIMIT=20]-->
+    <string name="bundle_seeds_color_title">Bundle seeds</string>
+
 </resources>

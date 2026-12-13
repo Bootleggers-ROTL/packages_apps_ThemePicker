@@ -430,11 +430,15 @@ constructor(
     val previewingSeedColor: Flow<Int?> =
         combine(
             clockPickerInteractor.seedColor,
+            colorPickerInteractor.selectedColorOption,
             previewingClockColorId,
             previewingColorSliderProgress,
-        ) { seedColor, clockColorId, colorSliderProgress ->
+        ) { seedColor, colorOption, clockColorId, colorSliderProgress ->
             if (clockColorId == DEFAULT_CLOCK_COLOR_ID) {
-                null
+                // With no clock-specific color the clock has to follow the active accent. Passing
+                // null would make it fall back to the cached system_accent_* resources, which do
+                // not change in the home wallpaper preview (the lockscreen preview does).
+                colorOption?.seedColor ?: seedColor
             } else {
                 colorMap[clockColorId]?.let { clockColorViewModel ->
                     blendColorWithTone(

@@ -45,6 +45,17 @@ import com.google.android.material.color.utilities.Hct
 object ColorProviderUtil {
     private const val ALPHA_MASK = 0xFF
 
+    /** Picks the UI mode where the exact color is kept, based on its tone. */
+    private fun pureColorPurityFor(color: Int): String {
+        val hct = Hct.fromInt(color)
+        return when {
+            hct.chroma < 8.0 -> "BOTH"
+            hct.tone < 35.0 -> "LIGHT"
+            hct.tone > 65.0 -> "DARK"
+            else -> "BOTH"
+        }
+    }
+
     /**
      * Extra setting indicating the source of the color overlays (it can be one of
      * COLOR_SOURCE_PRESET, COLOR_SOURCE_HOME or COLOR_SOURCE_LOCK)
@@ -134,7 +145,7 @@ object ColorProviderUtil {
         }
         builder.addOverlayPackage(SHISHUFIED_COLORS_USER_COLOR_KEY, toColorString(colorInt))
         builder.addOverlayPackage(PURE_COLOR_ACCENT_SOURCE_SETTING_KEY, "USER_COLOR")
-        builder.addOverlayPackage(PURE_COLOR_PURE_KEY, "DARK")
+        builder.addOverlayPackage(PURE_COLOR_PURE_KEY, pureColorPurityFor(colorInt))
         builder.addOverlayPackage(OVERLAY_CATEGORY_SHISHUFIED_COLORS,
                 "com.android.systemui:shishufied_colors")
         builder.title =

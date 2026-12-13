@@ -68,11 +68,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -128,6 +132,13 @@ constructor(
             .flowOn(backgroundDispatcher)
             // Make this a shared flow to make sure only one listener is added.
             .shareIn(scope = scope, started = SharingStarted.WhileSubscribed(), replay = 1)
+    // BOALS is applied through ColorCustomizationManager, so ThemeSettings never sees its seed.
+    // Track the last style written by this repository to read the overlay setting back instead.
+    // Initialize from the stored overlay style so a BOALS selection survives process restarts.
+    private val lastAppliedStyle =
+        MutableStateFlow<Int?>(
+            colorManager.currentStyle?.let { runCatching { ThemeStyle.valueOf(it) }.getOrNull() }
+        )
 
     private val storedUIStylePackage: Flow<String?> =
         callbackFlow {
@@ -257,19 +268,31 @@ constructor(
         if (shouldUseThemeService) {
             homeWallpaperColors
                 .map { homeColors ->
-                    val optionMap =
-                        colorProvider.fetchThemeServiceCompatibleOptions(homeColors).groupBy {
-                            option ->
-                            when (option.source) {
-                                ColorProviderUtil.COLOR_SOURCE_HOME -> ColorType.WALLPAPER_COLOR
-                                else -> ColorType.PRESET_COLOR
-                            }
+                    runCatching {
+                            val optionMap =
+                                colorProvider
+                                    .fetchThemeServiceCompatibleOptions(homeColors)
+                                    .groupBy { option ->
+                                        when (option.source) {
+                                            ColorProviderUtil.COLOR_SOURCE_HOME ->
+                                                ColorType.WALLPAPER_COLOR
+                                            else -> ColorType.PRESET_COLOR
+                                        }
+                                    }
+                            listOf(
+                                ColorType.WALLPAPER_COLOR to
+                                    (optionMap[ColorType.WALLPAPER_COLOR] ?: emptyList()),
+                                ColorType.PRESET_COLOR to
+                                    (optionMap[ColorType.PRESET_COLOR] ?: emptyList()),
+                            )
                         }
-                    listOf(
-                        ColorType.WALLPAPER_COLOR to
-                            (optionMap[ColorType.WALLPAPER_COLOR] ?: emptyList()),
-                        ColorType.PRESET_COLOR to (optionMap[ColorType.PRESET_COLOR] ?: emptyList()),
-                    )
+                        .onFailure { Log.w(TAG, "Failed to load color options", it) }
+                        .getOrDefault(
+                            listOf(
+                                ColorType.WALLPAPER_COLOR to emptyList(),
+                                ColorType.PRESET_COLOR to emptyList(),
+                            )
+                        )
                 }
                 // Fetching from color provider is time consuming. Start collecting Lazily to make
                 // sure color options are pre-populated and not re-fetched each time when entering
@@ -363,14 +386,29 @@ constructor(
 
     override val selectedColorOption =
         if (shouldUseThemeService) {
-                selectedThemeSettings.map { themeSettings ->
-                    themeSettings?.let {
+                combine(selectedThemeSettings, settingsChanged, lastAppliedStyle) {
+                        themeSettings,
+                        _,
+                        appliedStyle,
+                    ->
+                    val storedStyle =
+                        colorManager.currentStyle?.let { name ->
+                            runCatching { ThemeStyle.valueOf(name) }.getOrNull()
+                        }
+                    val effectiveAppliedStyle = appliedStyle ?: storedStyle
+                    val themeSeed = themeSettings?.seedColors()?.firstOrNull()?.toArgb()
+                    if (effectiveAppliedStyle == ThemeStyle.PURE_COLOR) {
+                        getSettingsColorOption()
+                    } else if (themeSettings != null && themeSeed != null) {
                         ColorOptionImpl.buildSimplifiedSeedOption(
                             title = null,
-                            source = it.colorSource(),
-                            seedColor = it.seedColors().first().toArgb(),
-                            defaultStyle = it.themeStyle(),
+                            source = themeSettings.colorSource(),
+                            seedColor = themeSeed,
+                            defaultStyle = themeSettings.themeStyle(),
                         )
+                    } else {
+                        // Theme service can have no usable seed on fresh/overlay-owned states.
+                        getSettingsColorOption()
                     }
                 }
             } else {
@@ -390,73 +428,177 @@ constructor(
     override val styleList: List<Int> = colorProvider.styleList
 
     private fun getSettingsColorOption(): ColorOption {
-        val overlays: Map<String, String> = colorManager.currentOverlays
-        val style: Int =
-            colorManager.currentStyle?.let {
-                try {
-                    ThemeStyle.valueOf(it)
-                } catch (e: IllegalArgumentException) {
-                    Log.e(TAG, "Failed to parse settings style", e)
-                    ThemeStyle.TONAL_SPOT
+        return runCatching {
+                val overlays: Map<String, String> = colorManager.currentOverlays
+                val style: Int =
+                    colorManager.currentStyle?.let { name ->
+                        runCatching { ThemeStyle.valueOf(name) }.getOrNull()
+                    } ?: ThemeStyle.TONAL_SPOT
+                val source: String? = colorManager.currentColorSource
+                val builder = ColorOptionImpl.Builder()
+                builder.source = source
+                builder.style = style
+                for (overlay in overlays) {
+                    builder.addOverlayPackage(overlay.key, overlay.value)
                 }
-            } ?: ThemeStyle.TONAL_SPOT
-        val source: String? = colorManager.currentColorSource
-        val builder = ColorOptionImpl.Builder()
-        builder.source = source
-        builder.style = style
-        for (overlay in overlays) {
-            builder.addOverlayPackage(overlay.key, overlay.value)
-        }
-        val seedColorStr = overlays[ResourceConstants.OVERLAY_CATEGORY_SYSTEM_PALETTE]
-        if (!seedColorStr.isNullOrEmpty()) {
-            val seedColorInt =
-                if (!seedColorStr.startsWith("#")) {
-                    "#$seedColorStr".toColorInt()
+                val seedColorInt =
+                    overlays[ResourceConstants.OVERLAY_CATEGORY_SYSTEM_PALETTE]
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.let { value ->
+                            runCatching {
+                                    if (!value.startsWith("#")) "#$value".toColorInt()
+                                    else value.toColorInt()
+                                }
+                                .getOrNull()
+                        }
+                if (seedColorInt != null) {
+                    builder.seedColor = seedColorInt
+                    builder.lightColors =
+                        ColorProviderUtil.getColorPreview(
+                            ColorScheme(seedColorInt, /* darkTheme= */ false, style),
+                            source,
+                            /* darkTheme= */ false,
+                        )
+                    builder.darkColors =
+                        ColorProviderUtil.getColorPreview(
+                            ColorScheme(seedColorInt, /* darkTheme= */ true, style),
+                            source,
+                            /* darkTheme= */ true,
+                        )
                 } else {
-                    seedColorStr.toColorInt()
+                    builder.lightColors =
+                        intArrayOf(
+                            Color.TRANSPARENT,
+                            Color.TRANSPARENT,
+                            Color.TRANSPARENT,
+                            Color.TRANSPARENT,
+                        )
+                    builder.darkColors =
+                        intArrayOf(
+                            Color.TRANSPARENT,
+                            Color.TRANSPARENT,
+                            Color.TRANSPARENT,
+                            Color.TRANSPARENT,
+                        )
                 }
-            builder.seedColor = seedColorInt
-            builder.lightColors =
-                ColorProviderUtil.getColorPreview(
-                    ColorScheme(seedColorInt, /* darkTheme= */ false, style),
-                    source,
-                    /* darkTheme= */ false,
-                )
-            builder.darkColors =
-                ColorProviderUtil.getColorPreview(
-                    ColorScheme(seedColorInt, /* darkTheme= */ true, style),
-                    source,
-                    /* darkTheme= */ true,
-                )
-        } else {
-            builder.lightColors =
-                intArrayOf(
-                    Color.TRANSPARENT,
-                    Color.TRANSPARENT,
-                    Color.TRANSPARENT,
-                    Color.TRANSPARENT,
-                )
-            builder.darkColors =
-                intArrayOf(
-                    Color.TRANSPARENT,
-                    Color.TRANSPARENT,
-                    Color.TRANSPARENT,
-                    Color.TRANSPARENT,
-                )
-        }
-        return builder.build()
+                builder.build()
+            }
+            .getOrElse { e ->
+                Log.w(TAG, "Failed to build settings color option", e)
+                ColorOptionImpl.Builder()
+                    .apply {
+                        source = null
+                        style = ThemeStyle.TONAL_SPOT
+                        lightColors =
+                            intArrayOf(
+                                Color.TRANSPARENT,
+                                Color.TRANSPARENT,
+                                Color.TRANSPARENT,
+                                Color.TRANSPARENT,
+                            )
+                        darkColors =
+                            intArrayOf(
+                                Color.TRANSPARENT,
+                                Color.TRANSPARENT,
+                                Color.TRANSPARENT,
+                                Color.TRANSPARENT,
+                            )
+                    }
+                    .build()
+            }
     }
 
     override val selectedStyle: Flow<Int?> =
         if (shouldUseThemeService) {
-            selectedThemeSettings.map { it?.themeStyle() }
+            combine(selectedThemeSettings, settingsChanged, lastAppliedStyle) { settings, _, appliedStyle ->
+                val storedStyle =
+                    colorManager.currentStyle?.let { name ->
+                        runCatching { ThemeStyle.valueOf(name) }.getOrNull()
+                    }
+                val effectiveAppliedStyle = appliedStyle ?: storedStyle
+                if (effectiveAppliedStyle == ThemeStyle.PURE_COLOR) {
+                    ThemeStyle.PURE_COLOR
+                } else {
+                    settings?.themeStyle() ?: storedStyle
+                }
+            }
         } else {
             settingsChanged.map {
                 colorManager.currentStyle?.let { ThemeStyle.valueOf(it) } ?: ThemeStyle.TONAL_SPOT
             }
         }
 
+    // A color that came from a wallpaper seed must follow the wallpaper. Watch wallpaper color
+    // changes and reapply the color built from the new seed 1 while keeping the current style and
+    // ESTAILO selection. Preset, user and BOALS-bundle colors are left untouched.
+    init {
+        scope.launch {
+            homeWallpaperColors
+                .distinctUntilChanged()
+                // The first emission is the wallpaper that is already applied at startup.
+                .drop(1)
+                .collect { colors ->
+                    runCatching {
+                            if (colors == null) return@runCatching
+                            val previous = selectedColorOption.firstOrNull() ?: return@runCatching
+                            val storedStyle =
+                                colorManager.currentStyle?.let { name ->
+                                    runCatching { ThemeStyle.valueOf(name) }.getOrNull()
+                                }
+                            val selected = selectedStyle.firstOrNull()
+                            // BOALS is applied through ColorCustomizationManager, so ThemeSettings can
+                            // still report the previous style. Use the overlay setting in that case.
+                            val style =
+                                if (storedStyle == ThemeStyle.PURE_COLOR &&
+                                    (selected == null || selected == ThemeStyle.TONAL_SPOT)
+                                ) {
+                                    ThemeStyle.PURE_COLOR
+                                } else {
+                                    selected ?: storedStyle ?: previous.style
+                                }
+                            val previousSource: String?
+                            val previousSeed: Int
+                            if (style == ThemeStyle.PURE_COLOR) {
+                                // BOALS never reaches ThemeSettings: the seed and the color source live
+                                // in the overlay setting written by ColorCustomizationManager. Reading
+                                // them from `previous` would see a stale source and skip every refresh.
+                                previousSource = colorManager.currentColorSource
+                                previousSeed =
+                                    colorManager.currentOverlays[
+                                        ResourceConstants.OVERLAY_CATEGORY_SYSTEM_PALETTE
+                                    ]?.let { value ->
+                                        runCatching {
+                                            if (value.startsWith("#")) value.toColorInt()
+                                            else "#$value".toColorInt()
+                                        }.getOrNull()
+                                    } ?: previous.seedColor
+                            } else {
+                                previousSource = previous.source
+                                previousSeed = previous.seedColor
+                            }
+                            if (previousSource != ColorProviderUtil.COLOR_SOURCE_HOME)
+                                return@runCatching
+                            val seed =
+                                colorProvider.buildFirstWallpaperSeedOption(colors, style)
+                                    ?: return@runCatching
+                            if (seed.seedColor == previousSeed) return@runCatching
+                            val uiStyle = selectedUIStyle.firstOrNull()?.takeUnless { it.isNone }
+                            apply(seed, style, uiStyle)
+                        }
+                        .onFailure { Log.w(TAG, "Failed to refresh wallpaper color seed", it) }
+                }
+        }
+    }
+
     override suspend fun apply(colorOption: ColorOption): Boolean {
+        @Suppress("NAME_SHADOWING")
+        val colorOption =
+            if (colorOption.style == ThemeStyle.PURE_COLOR) {
+                colorOptionForStyle(colorOption, ThemeStyle.PURE_COLOR)
+            } else {
+                colorOption
+            }
+        lastAppliedStyle.value = colorOption.style
         if (shouldUseThemeService && colorOption.style != ThemeStyle.PURE_COLOR) {
             val settings =
                 ThemeSettings.Builder()
@@ -559,7 +701,9 @@ constructor(
                         colorInt = colorOption.seedColor,
                         index = colorOption.index,
                         style = style,
-                        isDefault = colorOption.isDefault,
+                        // A default option serializes to an empty JSON, which would drop every
+                        // pure_color_* key and make SystemUI fall back to the blue accent.
+                        isDefault = false,
                         isColorPickerUpdateEnabled = baseFlags.isColorPickerUpdateEnabled(),
                         isThemeServiceEnabled = false,
                     )
@@ -576,7 +720,7 @@ constructor(
             } else {
                 if (colorOption.source == ColorProviderUtil.COLOR_SOURCE_PRESET) {
                     ColorProviderUtil.buildPreset(
-                        title = colorOption.title,
+                        title = colorOption.title.orEmpty(),
                         color = colorOption.seedColor,
                         index = colorOption.index,
                         style = style,

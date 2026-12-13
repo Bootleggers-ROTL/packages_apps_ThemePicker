@@ -24,6 +24,7 @@ import androidx.annotation.ColorInt
 import com.android.customization.picker.color.shared.model.ColorType
 import com.android.systemui.monet.ColorScheme
 import com.android.themepicker.R
+import com.google.ux.material.libmonet.hct.Hct
 
 /**
  * Represents a color option in the revamped UI, it can be used for both wallpaper and preset colors
@@ -75,8 +76,8 @@ open class ColorOptionImpl(
         return previewInfo
     }
 
-    override fun getContentDescription(context: Context): CharSequence? {
-        return title
+    override fun getContentDescription(context: Context): CharSequence {
+        return title ?: ""
     }
 
     override fun getSource(): String? {
@@ -127,13 +128,23 @@ open class ColorOptionImpl(
                     darkTheme = true,
                     isColorPickerUpdateEnabled = true,
                 )
+            // Wallpaper seeds show the raw color; other sources keep the style palette.
+            val preview =
+                if (source == ColorProviderUtil.COLOR_SOURCE_HOME) {
+                    PreviewInfo(
+                        IntArray(lightColors.size) { seedColor },
+                        IntArray(darkColors.size) { seedColor },
+                    )
+                } else {
+                    PreviewInfo(lightColors, darkColors)
+                }
             return object :
                 ColorOptionImpl(
                     title = title,
                     source = source,
                     seedColor = seedColor,
                     style = defaultStyle,
-                    previewInfo = PreviewInfo(lightColors, darkColors),
+                    previewInfo = preview,
                     isThemeServiceEnabled = true,
                 ) {
                 override fun isEquivalent(other: ColorOption?): Boolean {
@@ -183,7 +194,26 @@ open class ColorOptionImpl(
         }
 
         private fun createPreviewInfo(): PreviewInfo {
-            return PreviewInfo(lightColors, darkColors)
+            if (style != ThemeStyle.PURE_COLOR || seedColor == 0) {
+                return PreviewInfo(lightColors, darkColors)
+            }
+            val colors = pureColorPreviewColors(seedColor, pureColorPreset?.pureColorTertiary)
+            return PreviewInfo(colors, colors)
+        }
+
+        /** Half accent, half tertiary. Derives the tertiary the same way SystemUI does. */
+        private fun pureColorPreviewColors(accent: Int, declaredTertiary: String?): IntArray {
+            val declared =
+                declaredTertiary?.let {
+                    val hex = if (it.startsWith("#")) it else "#$it"
+                    runCatching { android.graphics.Color.parseColor(hex) }.getOrNull()
+                }
+            val tertiary =
+                declared
+                    ?: Hct.fromInt(accent).let {
+                        Hct.from((it.hue + 60.0) % 360.0, it.chroma * 0.65, 50.0).toInt()
+                    }
+            return intArrayOf(accent, tertiary, accent, tertiary)
         }
 
         fun addOverlayPackage(category: String?, packageName: String?): ColorOptionImpl.Builder {
